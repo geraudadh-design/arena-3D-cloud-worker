@@ -3,8 +3,6 @@ name: ARENA Worker CI
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -20,10 +18,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Check out source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: main
+      - name: Download source archive
+        env:
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_COMMIT: ${{ github.sha }}
+        run: |
+          mkdir -p source
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://api.github.com/repos/${GH_REPOSITORY}/tarball/${GH_COMMIT}" \
+            --output /tmp/arena-source.tar.gz
+          tar -xzf /tmp/arena-source.tar.gz --strip-components=1 -C source
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
@@ -31,6 +35,7 @@ jobs:
           python-version: "3.11"
 
       - name: Run unit tests
+        working-directory: source
         env:
           PYTHONPATH: src
         run: python -m unittest discover -s tests -v
