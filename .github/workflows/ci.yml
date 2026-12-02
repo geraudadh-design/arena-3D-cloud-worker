@@ -40,17 +40,27 @@ jobs:
           PYTHONPATH: src
         run: python -m unittest discover -s tests -v
 
-      - name: Install Blender
+      - name: Install pinned Blender 4.2.23 LTS runtime
         run: |
           sudo apt-get update -qq
           sudo apt-get install --yes --no-install-recommends blender libegl1 libegl-mesa0 libgl1 libglx-mesa0 libgbm1
-          blender --version
+          curl --fail --silent --show-error --location --retry 3 \
+            https://download.blender.org/release/Blender4.2/blender-4.2.23-linux-x64.tar.xz \
+            --output /tmp/blender-4.2.23-linux-x64.tar.xz
+          curl --fail --silent --show-error --location --retry 3 \
+            https://download.blender.org/release/Blender4.2/blender-4.2.23.sha256 \
+            --output /tmp/blender-4.2.23.sha256
+          grep 'blender-4.2.23-linux-x64.tar.xz' /tmp/blender-4.2.23.sha256 | \
+            (cd /tmp && sha256sum --check --status)
+          tar -xJf /tmp/blender-4.2.23-linux-x64.tar.xz -C "${RUNNER_TEMP}"
+          echo "BLENDER_BIN=${RUNNER_TEMP}/blender-4.2.23-linux-x64/blender" >> "${GITHUB_ENV}"
+          "${RUNNER_TEMP}/blender-4.2.23-linux-x64/blender" --version
 
       - name: Run headless synthetic Blender render
         working-directory: source
         env:
           ARENA_SMOKE_OUTPUT: ${{ runner.temp }}/arena-smoke
         run: |
-          blender --background --factory-startup --python tests/blender_smoke.py
+          "${BLENDER_BIN}" --background --factory-startup --python tests/blender_smoke.py
           test -s "${ARENA_SMOKE_OUTPUT}/arena_synthetic_smoke.blend"
           test -s "${ARENA_SMOKE_OUTPUT}/arena_synthetic_smoke.png"
