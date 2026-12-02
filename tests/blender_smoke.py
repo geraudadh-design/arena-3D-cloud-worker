@@ -52,7 +52,16 @@ light_direction = Vector((0.0, 0.0, 0.0)) - light.location
 light.rotation_euler = light_direction.to_track_quat("-Z", "Y").to_euler()
 
 # CPU render settings.
-scene.render.engine = "BLENDER_EEVEE_NEXT"
+engine_ids = {
+    item.identifier
+    for item in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
+}
+if "BLENDER_EEVEE_NEXT" in engine_ids:
+    scene.render.engine = "BLENDER_EEVEE_NEXT"
+elif "BLENDER_EEVEE" in engine_ids:
+    scene.render.engine = "BLENDER_EEVEE"
+else:
+    scene.render.engine = "BLENDER_WORKBENCH"
 scene.render.resolution_x = 320
 scene.render.resolution_y = 180
 scene.render.resolution_percentage = 100
