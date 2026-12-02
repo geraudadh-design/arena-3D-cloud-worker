@@ -43,7 +43,7 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update -qq
-          sudo apt-get install --yes --no-install-recommends blender
+          sudo apt-get install --yes --no-install-recommends blender libegl1 libegl-mesa0 libgl1 libglx-mesa0 libgbm1
           blender --version
 
       - name: Run headless synthetic Blender render
