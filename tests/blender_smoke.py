@@ -69,6 +69,7 @@ scene.render.image_settings.file_format = "PNG"
 scene.render.filepath = str(render_path)
 scene.render.film_transparent = False
 
+scene.world = bpy.data.worlds.new(name="ARENA_SMOKE_WORLD")
 scene.world.color = (0.08, 0.08, 0.08)
 scene.render.image_settings.color_mode = "RGB"
 
