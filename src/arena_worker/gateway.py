@@ -88,7 +88,16 @@ class DriveGatewayClient:
         return self._post("ping")
 
     def list_files(self) -> dict:
+        """List the legacy INBOX/OUTBOX staging folders."""
         return self._post("list")
+
+    def inventory(self, max_depth: int = 5, max_items: int = 500) -> dict:
+        """Read bounded metadata for the ARENA root tree; never reads file bytes."""
+        if not isinstance(max_depth, int) or not 0 <= max_depth <= 8:
+            raise GatewayError("Inventory max_depth must be between 0 and 8.")
+        if not isinstance(max_items, int) or not 1 <= max_items <= 1000:
+            raise GatewayError("Inventory max_items must be between 1 and 1000.")
+        return self._post("inventory", maxDepth=max_depth, maxItems=max_items)
 
     def upload_bytes(self, file_name: str, content: bytes,
                      mime_type: str = "application/octet-stream") -> dict:
