@@ -81,13 +81,11 @@ class CommandCenterClientTests(unittest.TestCase):
         self.assertEqual(payload["lease_token"], "lease")
 
     @patch("arena_worker.command_center.urlopen")
-    def test_server_errors_are_reported_without_token(self, mocked):
+    def test_server_error_text_is_never_echoed(self, mocked):
         mocked.return_value = self.response({
-            "status": "ERROR", "message": "AUTHORIZATION_FAILED"
+            "status": "ERROR", "message": "private-test-secret"
         })
-        with self.assertRaisesRegex(CommandCenterError, "AUTHORIZATION_FAILED"):
-            self.client.ping()
-        with self.assertRaises(Exception) as caught:
+        with self.assertRaisesRegex(CommandCenterError, "SERVER_REJECTED_REQUEST") as caught:
             self.client.ping()
         self.assertNotIn("private-test-secret", str(caught.exception))
 
