@@ -50,9 +50,10 @@ class CommandCenterClient:
         if not isinstance(result, dict):
             raise CommandCenterError("Command Center returned an invalid response shape.")
         if result.get("status") == "ERROR":
-            message = result.get("message")
-            safe_message = message if isinstance(message, str) and message.isascii() else "REQUEST_REJECTED"
-            raise CommandCenterError(f"Command Center rejected {action}: {safe_message}.")
+            # Never echo server-controlled text: even ASCII text could contain a secret.
+            raise CommandCenterError(
+                f"Command Center rejected {action}: SERVER_REJECTED_REQUEST."
+            )
         return result
 
     def ping(self) -> dict:
