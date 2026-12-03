@@ -1,0 +1,116 @@
+name: ARENA Gateway Real File Transfer Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Choose the transfer direction to test"
+        required: true
+        type: choice
+        options:
+          - upload
+          - download
+      file_id:
+        description: "Required for download: Google Drive file ID of the test file in OUTBOX"
+        required: false
+        type: string
+      expected_sha256:
+        description: "Required for download: SHA-256 printed by the upload test"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  transfer-test:
+    name: Python to Drive / Drive to Python integrity test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ARENA_GATEWAY_URL: ${{ secrets.ARENA_GATEWAY_URL }}
+      ARENA_GATEWAY_TOKEN: ${{ secrets.ARENA_GATEWAY_TOKEN }}
+      ARENA_TRANSFER_OPERATION: ${{ inputs.operation }}
+      ARENA_DOWNLOAD_FILE_ID: ${{ inputs.file_id }}
+      ARENA_EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+    steps:
+      - name: Download pinned source archive
+        env:
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_COMMIT: ${{ github.sha }}
+        run: |
+          mkdir -p source
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://api.github.com/repos/${GH_REPOSITORY}/tarball/${GH_COMMIT}" \
+            --output /tmp/arena-source.tar.gz
+          tar -xzf /tmp/arena-source.tar.gz --strip-components=1 -C source
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+
+      - name: Verify Gateway credentials are present
+        run: |
+          test -n "${ARENA_GATEWAY_URL}" || (echo "ARENA_GATEWAY_URL is missing" && exit 1)
+          test -n "${ARENA_GATEWAY_TOKEN}" || (echo "ARENA_GATEWAY_TOKEN is missing" && exit 1)
+          echo "Gateway credentials are present (values hidden)."
+
+      - name: Run real file transfer and SHA-256 verification
+        working-directory: source
+        env:
+          PYTHONPATH: src
+        run: |
+          python - <<'PY'
+          import hashlib
+          import os
+
+          from arena_worker.gateway import DriveGatewayClient, GatewayConfig
+
+          client = DriveGatewayClient(GatewayConfig.from_env())
+          operation = os.environ["ARENA_TRANSFER_OPERATION"].strip().lower()
+
+          if operation == "upload":
+              content = (
+                  b"ARENA GATEWAY REAL TRANSFER TEST\\n"
+                  b"Direction: Python to Google Drive INBOX\\n"
+                  b"Integrity: SHA-256\\n"
+                  b"This is a harmless test artifact, not a production asset.\\n"
+              )
+              name = "ARENA_PYTHON_TO_DRIVE_TRANSFER_TEST.txt"
+              result = client.upload_bytes(name, content, "text/plain")
+              expected = hashlib.sha256(content).hexdigest()
+              if result.get("sha256") != expected:
+                  raise SystemExit("UPLOAD_SHA256_MISMATCH")
+              if result.get("fileSize") != len(content):
+                  raise SystemExit("UPLOAD_FILE_SIZE_MISMATCH")
+              file_id = result.get("fileId")
+              if not isinstance(file_id, str) or not file_id:
+                  raise SystemExit("UPLOAD_FILE_ID_MISSING")
+              print("PYTHON_TO_DRIVE_UPLOAD=SUCCESS")
+              print(f"UPLOAD_FILE_NAME={name}")
+              print(f"UPLOAD_FILE_ID={file_id}")
+              print(f"UPLOAD_FILE_SIZE={len(content)}")
+              print(f"UPLOAD_SHA256={expected}")
+              print("UPLOAD_RECEIPT_SHA256=VERIFIED")
+
+          elif operation == "download":
+              file_id = os.environ.get("ARENA_DOWNLOAD_FILE_ID", "").strip()
+              expected = os.environ.get("ARENA_EXPECTED_SHA256", "").strip().lower()
+              if not file_id:
+                  raise SystemExit("DOWNLOAD_FILE_ID_REQUIRED")
+              if len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
+                  raise SystemExit("VALID_EXPECTED_SHA256_REQUIRED")
+              content = client.download_bytes(file_id)
+              actual = hashlib.sha256(content).hexdigest()
+              if actual != expected:
+                  raise SystemExit("INDEPENDENT_DOWNLOAD_SHA256_MISMATCH")
+              print("DRIVE_TO_PYTHON_DOWNLOAD=SUCCESS")
+              print(f"DOWNLOAD_FILE_ID={file_id}")
+              print(f"DOWNLOAD_FILE_SIZE={len(content)}")
+              print(f"DOWNLOAD_SHA256={actual}")
+              print("GATEWAY_SHA256_AND_INDEPENDENT_SHA256=VERIFIED")
+
+          else:
+              raise SystemExit("Unsupported operation. Choose upload or download.")
+          PY
