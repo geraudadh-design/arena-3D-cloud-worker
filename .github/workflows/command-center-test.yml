@@ -1,0 +1,64 @@
+name: ARENA Command Center Connection Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  command-center-test:
+    name: Authenticated Command Center ping
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ARENA_URL: ${{ secrets.ARENA_URL }}
+      ARENA_SECRET: ${{ secrets.ARENA_SECRET }}
+    steps:
+      - name: Verify Command Center secrets are available
+        run: |
+          test -n "${ARENA_URL}" || (echo "ARENA_URL is missing" && exit 1)
+          test -n "${ARENA_SECRET}" || (echo "ARENA_SECRET is missing" && exit 1)
+          echo "Both Command Center secrets are present (values hidden)."
+
+      - name: Send read-only authenticated ping
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from urllib.request import Request, urlopen
+          from urllib.error import HTTPError, URLError
+
+          url = os.environ["ARENA_URL"].strip()
+          token = os.environ["ARENA_SECRET"].strip()
+          payload = json.dumps({"action": "ping", "token": token}).encode("utf-8")
+          request = Request(
+              url,
+              data=payload,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+
+          try:
+              with urlopen(request, timeout=45) as response:
+                  raw = response.read()
+          except HTTPError as exc:
+              raise SystemExit(f"Command Center HTTP error: {exc.code}.") from None
+          except (URLError, TimeoutError, OSError):
+              raise SystemExit("Command Center connection failed.") from None
+
+          try:
+              result = json.loads(raw.decode("utf-8"))
+          except (UnicodeDecodeError, json.JSONDecodeError):
+              raise SystemExit("Command Center returned a non-JSON response.") from None
+
+          if not isinstance(result, dict):
+              raise SystemExit("Command Center returned an invalid response shape.")
+          if result.get("ok") is False or result.get("status") == "ERROR" or "error" in result:
+              raise SystemExit("Command Center rejected the authenticated ping.")
+
+          print("AUTHENTICATED_COMMAND_CENTER_PING=OK")
+          print(f"SERVER_STATUS={result.get('status', 'response_received')}")
+          print(f"SERVER_VERSION={result.get('version', 'not_returned')}")
+          print("COMMAND_CENTER_CONNECTION=SUCCESS")
+          PY
