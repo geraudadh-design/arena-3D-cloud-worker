@@ -66,7 +66,7 @@ class CommandCenterClientTests(unittest.TestCase):
             "lease_until": "2030-01-01T00:30:00Z", "lease_token": "x",
         }
         mocked.return_value = self.response(lease)
-        with self.assertRaisesRegex(CommandCenterError, "non_READ_ONLY"):
+        with self.assertRaisesRegex(CommandCenterError, "non-READ_ONLY"):
             self.client.claim_next()
 
     @patch("arena_worker.command_center.urlopen")
