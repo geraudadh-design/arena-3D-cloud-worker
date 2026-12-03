@@ -30,8 +30,13 @@ class MissionRunnerTests(unittest.TestCase):
             "file_id": "drive-file-1",
             "state": "RUNNING",
         }
-        self.gateway.list_files.return_value = {
-            "ok": True, "status": "ONLINE", "files": []
+        self.gateway.inventory.return_value = {
+            "ok": True, "version": "1.2.1", "rootName": "ARENA_3D_STUDIO",
+            "entries": [
+                {"type": "folder", "name": "01_ASSETS"},
+                {"type": "file", "name": "character.blend"},
+            ],
+            "truncated": False, "maxDepth": 5, "maxItems": 500,
         }
         self.runner = MissionRunner(self.cc, self.gateway)
 
@@ -40,14 +45,16 @@ class MissionRunnerTests(unittest.TestCase):
         self.assertEqual(self.runner.run_once(), {"status": "EMPTY"})
         self.cc.complete.assert_not_called()
 
-    def test_inventory_readonly_uses_gateway_and_completes_with_limits(self):
+    def test_inventory_readonly_uses_bounded_root_inventory(self):
         result = self.runner.run_once()
-        self.gateway.list_files.assert_called_once_with()
+        self.gateway.inventory.assert_called_once_with(max_depth=5, max_items=500)
+        self.gateway.list_files.assert_not_called()
         self.cc.heartbeat.assert_called()
         self.cc.complete.assert_called_once()
         self.assertEqual(result["status"], "COMPLETED")
-        self.assertIn("not a complete inventory", " ".join(result["limitations"]).lower())
-        self.assertEqual(result["evidence"]["gateway_status"], "ONLINE")
+        self.assertEqual(result["evidence"]["file_count"], 1)
+        self.assertEqual(result["evidence"]["folder_count"], 1)
+        self.assertFalse(result["evidence"]["truncated"])
 
     def test_unsupported_action_is_never_executed(self):
         self.cc.claim_next.return_value = lease("test_character")
