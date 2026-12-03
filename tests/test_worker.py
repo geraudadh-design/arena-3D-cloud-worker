@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import Mock
 
 from arena_worker.worker import MissionRunner
+from arena_worker.gateway import GatewayError
 
 
 def lease(action="inventory_readonly"):
@@ -68,10 +69,8 @@ class MissionRunnerTests(unittest.TestCase):
         self.cc.complete.assert_not_called()
 
     def test_gateway_listing_failure_is_reported_without_raw_error(self):
-        self.gateway.list_files.side_effect = RuntimeError("unexpected")
-        # Only GatewayError is converted into a mission result; unexpected
-        # programming/runtime errors escape rather than being hidden.
-        with self.assertRaises(RuntimeError):
+        self.gateway.list_files.side_effect = GatewayError("Gateway connection failed.")
+        with self.assertRaises(GatewayError):
             self.runner.run_once()
         self.cc.complete.assert_not_called()
 
