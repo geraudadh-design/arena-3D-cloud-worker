@@ -1,8 +1,8 @@
 """Single-lease ARENA mission runner.
 
-This first safe handler supports inventory_readonly as a Gateway V1
-connectivity/staging-listing check. It does not inspect or modify character
-assets and does not create or publish production files.
+This first safe handler supports inventory_readonly as a bounded metadata
+inventory of the ARENA Drive root tree. It does not download, modify, or publish
+production files.
 """
 from __future__ import annotations
 
@@ -43,22 +43,33 @@ class MissionRunner:
             return result
 
         try:
-            listing = self.gateway.list_files()
-            if not isinstance(listing, dict):
-                raise GatewayError("Gateway listing response is invalid.")
+            inventory = self.gateway.inventory(max_depth=5, max_items=500)
+            if not isinstance(inventory, dict):
+                raise GatewayError("Gateway inventory response is invalid.")
+            entries = inventory.get("entries")
+            if not isinstance(entries, list):
+                raise GatewayError("Gateway inventory entries are invalid.")
+            files = sum(1 for item in entries if item.get("type") == "file")
+            folders = sum(1 for item in entries if item.get("type") == "folder")
             evidence = {
-                "scope": "ARENA_DRIVE_GATEWAY_V1_LIST_RESPONSE",
-                "gateway_status": listing.get("status", "UNSPECIFIED"),
-                "response_fields": sorted(str(key) for key in listing.keys()),
+                "scope": "ARENA_3D_STUDIO_ROOT_TREE_METADATA",
+                "gateway_version": inventory.get("version", "UNSPECIFIED"),
+                "root_name": inventory.get("rootName", "UNSPECIFIED"),
+                "entry_count": len(entries),
+                "file_count": files,
+                "folder_count": folders,
+                "truncated": inventory.get("truncated", True),
+                "max_depth": inventory.get("maxDepth", 5),
+                "max_items": inventory.get("maxItems", 500),
             }
             result = {
                 "status": "COMPLETED",
                 "action": "inventory_readonly",
                 "evidence": evidence,
                 "limitations": [
-                    "This is a Gateway V1 listing check only.",
-                    "It is not a complete inventory of all ARENA character assets.",
-                    "No source file was downloaded, changed, or overwritten.",
+                    "This is a bounded metadata-only inventory of the ARENA Drive root tree.",
+                    "The inventory may be truncated at its depth or item limit.",
+                    "No file contents were downloaded and no source was changed or overwritten.",
                 ],
             }
             self.command_center.heartbeat(lease)
