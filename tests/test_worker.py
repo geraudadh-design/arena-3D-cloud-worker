@@ -70,9 +70,10 @@ class MissionRunnerTests(unittest.TestCase):
 
     def test_gateway_listing_failure_is_reported_without_raw_error(self):
         self.gateway.list_files.side_effect = GatewayError("Gateway connection failed.")
-        with self.assertRaises(GatewayError):
-            self.runner.run_once()
-        self.cc.complete.assert_not_called()
+        result = self.runner.run_once()
+        self.assertEqual(result["status"], "FAILED")
+        self.assertEqual(result["error_code"], "GATEWAY_LIST_OPERATION_FAILED")
+        self.cc.complete.assert_called_once()
 
 
 if __name__ == "__main__":
