@@ -18,10 +18,9 @@ def main() -> int:
     except Exception as exc:
         # Exceptions from clients are already sanitized; avoid dumping request
         # objects, environment variables, or lease contents.
-        message = str(exc)
         print(json.dumps({
             "status": "WORKER_ERROR",
-            "error": message if message.isascii() else "UNEXPECTED_WORKER_ERROR",
+            "error": "WORKER_EXECUTION_FAILED",
         }))
         return 1
 
