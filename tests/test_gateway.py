@@ -61,6 +61,31 @@ class GatewayClientTests(unittest.TestCase):
         self.assertEqual(payload["token"], "private-test-token")
 
     @patch("arena_worker.gateway.urlopen")
+    def test_inventory_sends_bounded_read_only_request(self, mocked_urlopen):
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self):
+                return b'{"ok":true,"entries":[],"truncated":false}'
+
+        mocked_urlopen.return_value = Response()
+        result = self.client.inventory(max_depth=4, max_items=200)
+        self.assertEqual(result["entries"], [])
+        request = mocked_urlopen.call_args.args[0]
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["action"], "inventory")
+        self.assertEqual(payload["maxDepth"], 4)
+        self.assertEqual(payload["maxItems"], 200)
+
+    def test_inventory_limits_are_validated_locally(self):
+        with self.assertRaisesRegex(GatewayError, "max_depth"):
+            self.client.inventory(max_depth=99)
+        with self.assertRaisesRegex(GatewayError, "max_items"):
+            self.client.inventory(max_items=0)
+
+    @patch("arena_worker.gateway.urlopen")
     def test_upload_uses_chunks_and_checks_receipt(self, mocked_urlopen):
         content = b"test-upload-content"
         digest = hashlib.sha256(content).hexdigest()
