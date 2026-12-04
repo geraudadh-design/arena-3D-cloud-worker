@@ -1,4 +1,4 @@
-"""CLI entry point for one authorized ARENA read-only mission."""
+"""CLI entry point for one authorized ARENA mission."""
 from __future__ import annotations
 
 import json
@@ -8,8 +8,16 @@ from datetime import datetime, timezone
 
 from arena_worker.command_center import CommandCenterClient, CommandCenterError
 from arena_worker.config import WorkerConfig
-from arena_worker.gateway import DriveGatewayClient, GatewayConfig
+from arena_worker.gateway import DriveGatewayClient, GatewayConfig, GatewayError
 from arena_worker.worker import MissionRunner
+
+
+# This allowlist pins the diagnostic-only bridge to the user's TEST deployment.
+# It is a deployment URL, not an authentication credential.
+TEST_GATEWAY_URL = (
+    "https://script.google.com/macros/s/"
+    "AKfycbzQiBOcPAjU2_D-3Gzky2OCsVPDEh4cxHNLlzGyea-t21i1FLa1bMXXwEOtwpdmET5B/exec"
+)
 
 
 def build_mission_request(raw: str) -> dict:
@@ -19,23 +27,39 @@ def build_mission_request(raw: str) -> dict:
     except (TypeError, json.JSONDecodeError):
         raise ValueError("MISSION_JSON_INVALID") from None
 
-    if not isinstance(payload, dict) or set(payload) not in ({"action", "authorization"}, {"action", "authorization", "max_depth"}):
+    if not isinstance(payload, dict):
         raise ValueError("MISSION_SCHEMA_INVALID")
-    max_depth = payload.get("max_depth", 8)
-    if type(max_depth) is not int or not 0 <= max_depth <= 8:
-        raise ValueError("MISSION_DEPTH_INVALID")
-    if payload.get("action") != "inventory_readonly":
+
+    action = payload.get("action")
+    if action == "inventory_readonly":
+        if set(payload) not in (
+            {"action", "authorization"},
+            {"action", "authorization", "max_depth"},
+        ):
+            raise ValueError("MISSION_SCHEMA_INVALID")
+        max_depth = payload.get("max_depth", 8)
+        if type(max_depth) is not int or not 0 <= max_depth <= 8:
+            raise ValueError("MISSION_DEPTH_INVALID")
+        if payload.get("authorization") != "READ_ONLY":
+            raise ValueError("MISSION_AUTHORIZATION_INVALID")
+        mission_fields = {"action": action, "authorization": "READ_ONLY", "max_depth": max_depth}
+    elif action == "gateway_test_diagnostics":
+        if set(payload) != {"action", "authorization", "target"}:
+            raise ValueError("MISSION_SCHEMA_INVALID")
+        if payload.get("authorization") != "READ_ONLY":
+            raise ValueError("MISSION_AUTHORIZATION_INVALID")
+        if payload.get("target") != "TEST":
+            raise ValueError("MISSION_TARGET_NOT_ALLOWED")
+        mission_fields = {
+            "action": action,
+            "authorization": "READ_ONLY",
+            "target": "TEST",
+        }
+    else:
         raise ValueError("MISSION_ACTION_NOT_ENABLED")
-    if payload.get("authorization") != "READ_ONLY":
-        raise ValueError("MISSION_AUTHORIZATION_INVALID")
 
     mission_id = "ARENA_GH_" + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
-    return {
-        "mission_id": mission_id,
-        "action": "inventory_readonly",
-        "authorization": "READ_ONLY",
-        "max_depth": max_depth,
-    }
+    return {"mission_id": mission_id, **mission_fields}
 
 
 def require_idle_queue(command_center: CommandCenterClient) -> None:
@@ -54,15 +78,85 @@ def require_idle_queue(command_center: CommandCenterClient) -> None:
         raise CommandCenterError("QUEUE_NOT_IDLE")
 
 
+def run_gateway_test_diagnostics(gateway: DriveGatewayClient) -> dict:
+    """Run bounded, read-only HTTP diagnostics against the pinned TEST Gateway."""
+    ping = gateway.ping()
+    if (
+        ping.get("ok") is not True
+        or ping.get("service") != "ARENA_DRIVE_GATEWAY"
+        or ping.get("version") != "1.2.3"
+        or ping.get("status") != "ONLINE"
+    ):
+        raise GatewayError("TEST_GATEWAY_PING_UNEXPECTED")
+
+    listing = gateway.list_files()
+    summaries = {}
+    for key in ("inbox", "outbox"):
+        folder = listing.get(key) if isinstance(listing, dict) else None
+        if not isinstance(folder, dict):
+            raise GatewayError("TEST_GATEWAY_LIST_RESPONSE_INVALID")
+        total = folder.get("totalFiles")
+        returned = folder.get("returnedFiles")
+        truncated = folder.get("truncated")
+        if type(total) is not int or type(returned) is not int or type(truncated) is not bool:
+            raise GatewayError("TEST_GATEWAY_LIST_RESPONSE_INVALID")
+        summaries[key] = {
+            "total_files": total,
+            "returned_files": returned,
+            "truncated": truncated,
+        }
+
+    inventory = gateway.inventory(max_depth=2, max_items=100)
+    entries = inventory.get("entries") if isinstance(inventory, dict) else None
+    if not isinstance(entries, list) or any(not isinstance(item, dict) for item in entries):
+        raise GatewayError("TEST_GATEWAY_INVENTORY_RESPONSE_INVALID")
+    file_count = sum(1 for item in entries if item.get("type") == "file")
+    folder_count = sum(1 for item in entries if item.get("type") == "folder")
+
+    return {
+        "status": "COMPLETED",
+        "action": "gateway_test_diagnostics",
+        "target": "TEST",
+        "gateway": {
+            "service": ping["service"],
+            "version": ping["version"],
+            "status": ping["status"],
+        },
+        "staging": summaries,
+        "inventory": {
+            "entry_count": len(entries),
+            "file_count": file_count,
+            "folder_count": folder_count,
+            "truncated": inventory.get("truncated", True),
+            "max_depth": 2,
+            "max_items": 100,
+        },
+        "safety": {
+            "read_only": True,
+            "file_contents_downloaded": False,
+            "files_created_or_modified": False,
+            "command_center_contacted": False,
+        },
+    }
+
+
 def main() -> int:
     try:
-        command_center = CommandCenterClient(WorkerConfig.from_env())
-        gateway = DriveGatewayClient(GatewayConfig.from_env())
         command_requested = "ARENA_MISSION_JSON" in os.environ
         raw_request = os.environ.get("ARENA_MISSION_JSON", "").strip()
 
         if command_requested:
             mission = build_mission_request(raw_request)
+            if mission["action"] == "gateway_test_diagnostics":
+                gateway_config = GatewayConfig.from_env()
+                if gateway_config.url != TEST_GATEWAY_URL:
+                    raise GatewayError("GATEWAY_URL_DOES_NOT_MATCH_PINNED_TEST_DEPLOYMENT")
+                result = run_gateway_test_diagnostics(DriveGatewayClient(gateway_config))
+                print(json.dumps(result, sort_keys=True))
+                return 0
+
+            command_center = CommandCenterClient(WorkerConfig.from_env())
+            gateway = DriveGatewayClient(GatewayConfig.from_env())
             command_center.ping()
             gateway.ping()
             require_idle_queue(command_center)
@@ -73,6 +167,8 @@ def main() -> int:
                 expected_mission_id=mission["mission_id"]
             )
         else:
+            command_center = CommandCenterClient(WorkerConfig.from_env())
+            gateway = DriveGatewayClient(GatewayConfig.from_env())
             result = MissionRunner(command_center, gateway).run_once()
     except Exception:
         print(json.dumps({
