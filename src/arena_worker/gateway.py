@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import os
+import uuid
 from dataclasses import dataclass, field
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
@@ -150,12 +151,12 @@ class DriveGatewayClient:
         checkpoint_callback,
         resume_state: dict | None = None,
     ) -> dict:
-        """Upload in resumable chunks using caller-owned durable checkpoints.
+        """Upload with caller-owned checkpoints and an idempotent start key.
 
-        The callback must durably save each checkpoint before returning. A
-        resumed transfer safely resends the last unconfirmed chunk. Once
-        finalization has been attempted, automatic replay is deliberately
-        refused because older Gateways may not implement idempotent finish.
+        The first checkpoint (including its idempotencyKey) is persisted before
+        upload_start is sent. If that response is lost, resume_state can retry
+        the same request and the Gateway must return the original session.
+        The callback must durably save each checkpoint before returning.
         """
         if not callable(checkpoint_callback):
             raise GatewayError("A durable checkpoint_callback is required.")
@@ -170,14 +171,18 @@ class DriveGatewayClient:
 
         digest = hashlib.sha256(content).hexdigest()
         expected_chunks_for = lambda size: (len(content) + size - 1) // size
+        metadata = {
+            "fileName": file_name,
+            "fileSize": len(content),
+            "mimeType": mime_type,
+            "sha256": digest,
+        }
 
-        if resume_state is None:
+        def request_start(idempotency_key: str) -> dict:
             started = self._post(
                 "upload_start",
-                fileName=file_name,
-                fileSize=len(content),
-                sha256=digest,
-                mimeType=mime_type,
+                idempotencyKey=idempotency_key,
+                **metadata,
             )
             session_id = started.get("sessionId")
             chunk_size = started.get("chunkSize", self.CHUNK_SIZE)
@@ -188,30 +193,28 @@ class DriveGatewayClient:
                 raise GatewayError("Gateway upload chunk size is invalid.")
             if type(total_chunks) is not int or total_chunks != expected_chunks_for(chunk_size):
                 raise GatewayError("Gateway upload chunk count is inconsistent.")
-            state = {
-                "version": 1,
+            return {
                 "sessionId": session_id,
-                "fileName": file_name,
-                "fileSize": len(content),
-                "mimeType": mime_type,
-                "sha256": digest,
                 "chunkSize": chunk_size,
                 "totalChunks": total_chunks,
+            }
+
+        if resume_state is None:
+            # Persist the stable operation identity BEFORE the network call.
+            state = {
+                "version": 1,
+                **metadata,
+                "idempotencyKey": uuid.uuid4().hex,
                 "nextChunkIndex": 0,
                 "finalizationStarted": False,
+                "startPending": True,
             }
             checkpoint_callback(dict(state))
         else:
             if not isinstance(resume_state, dict):
                 raise GatewayError("Upload resume checkpoint is invalid.")
             state = dict(resume_state)
-            expected = {
-                "version": 1,
-                "fileName": file_name,
-                "fileSize": len(content),
-                "mimeType": mime_type,
-                "sha256": digest,
-            }
+            expected = {"version": 1, **metadata}
             if any(state.get(key) != value for key, value in expected.items()):
                 raise GatewayError("Upload resume checkpoint does not match this payload.")
             if state.get("completed") is True:
@@ -221,26 +224,55 @@ class DriveGatewayClient:
                 return {"fileId": file_id, "fileSize": len(content), "sha256": digest}
             if "completed" in state and state.get("completed") is not False:
                 raise GatewayError("Upload resume completion flag is invalid.")
-            session_id = state.get("sessionId")
+
+        idempotency_key = state.get("idempotencyKey")
+        if idempotency_key is not None:
+            if not isinstance(idempotency_key, str) or len(idempotency_key) != 32 or any(
+                ch not in "0123456789abcdef" for ch in idempotency_key
+            ):
+                raise GatewayError("Upload resume idempotency key is invalid.")
+
+        # A checkpoint with a key but no session is a start that may have
+        # reached the Gateway even though its response was lost. Retry the
+        # exact same operation key; never generate a replacement key here.
+        session_id = state.get("sessionId")
+        if not session_id:
+            if not idempotency_key or state.get("startPending") is not True:
+                raise GatewayError("Upload resume session ID is invalid.")
+            started = request_start(idempotency_key)
+            state.update(started)
+            state["startPending"] = False
+            checkpoint_callback(dict(state))
+        else:
+            if not isinstance(session_id, str) or not session_id:
+                raise GatewayError("Upload resume session ID is invalid.")
+            # Older checkpoints created before idempotent-start support remain
+            # resumable once they already contain a valid session ID.
             chunk_size = state.get("chunkSize")
             total_chunks = state.get("totalChunks")
             next_index = state.get("nextChunkIndex")
-            if not isinstance(session_id, str) or not session_id:
-                raise GatewayError("Upload resume session ID is invalid.")
             if type(chunk_size) is not int or chunk_size <= 0:
                 raise GatewayError("Upload resume chunk size is invalid.")
             if type(total_chunks) is not int or total_chunks != expected_chunks_for(chunk_size):
                 raise GatewayError("Upload resume chunk count is invalid.")
             if type(next_index) is not int or not 0 <= next_index <= total_chunks:
                 raise GatewayError("Upload resume position is invalid.")
-            if state.get("finalizationStarted") is True:
-                raise GatewayError(
-                    "UPLOAD_FINALIZATION_OUTCOME_UNKNOWN: inspect the Gateway before retrying finish."
-                )
+            if state.get("startPending") not in (None, False):
+                raise GatewayError("Upload resume start flag is invalid.")
+            if "finalizationStarted" in state and state.get("finalizationStarted") is not False:
+                if state.get("finalizationStarted") is True:
+                    raise GatewayError(
+                        "UPLOAD_FINALIZATION_OUTCOME_UNKNOWN: inspect the Gateway before retrying finish."
+                    )
+                raise GatewayError("Upload resume finalization flag is invalid.")
             if state.get("finalizationStarted") is not False:
                 raise GatewayError("Upload resume finalization flag is invalid.")
 
-        for index in range(state["nextChunkIndex"], total_chunks):
+        chunk_size = state["chunkSize"]
+        total_chunks = state["totalChunks"]
+        next_index = state["nextChunkIndex"]
+
+        for index in range(next_index, total_chunks):
             part = content[index * chunk_size:(index + 1) * chunk_size]
             self._post(
                 "upload_chunk",
@@ -251,8 +283,9 @@ class DriveGatewayClient:
             state["nextChunkIndex"] = index + 1
             checkpoint_callback(dict(state))
 
-        # Persist this barrier before calling finish. If the response is lost,
-        # a later process will not blindly create a duplicate on an older API.
+        # Persist this barrier before calling finish. The Gateway's
+        # idempotent finish implementation is separately verified before
+        # enabling automatic replay after an ambiguous response.
         state["finalizationStarted"] = True
         checkpoint_callback(dict(state))
         finished = self._post("upload_finish", sessionId=session_id)
