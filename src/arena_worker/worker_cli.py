@@ -54,9 +54,10 @@ def main() -> int:
     try:
         command_center = CommandCenterClient(WorkerConfig.from_env())
         gateway = DriveGatewayClient(GatewayConfig.from_env())
+        command_requested = "ARENA_MISSION_JSON" in os.environ
         raw_request = os.environ.get("ARENA_MISSION_JSON", "").strip()
 
-        if raw_request:
+        if command_requested:
             mission = build_mission_request(raw_request)
             command_center.ping()
             gateway.ping()
