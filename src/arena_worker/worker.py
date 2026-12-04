@@ -62,7 +62,7 @@ class MissionRunner:
             evidence = {
                 "scope": "ARENA_3D_STUDIO_ROOT_TREE_METADATA",
                 "gateway_version": inventory.get("version", "UNSPECIFIED"),
-                "root_name": inventory.get("rootName", "UNSPECIFIED"),
+                "root_name": inventory.get("rootFolder", inventory.get("rootName", "UNSPECIFIED")),
                 "entry_count": len(entries),
                 "file_count": files,
                 "folder_count": folders,
