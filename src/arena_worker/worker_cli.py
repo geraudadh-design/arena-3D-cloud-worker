@@ -253,9 +253,17 @@ def main() -> int:
             gateway = DriveGatewayClient(GatewayConfig.from_env())
             result = MissionRunner(command_center, gateway).run_once()
     except Exception as exc:
-        safe_error = str(exc)
-        if not safe_error.isascii() or len(safe_error) > 120:
-            safe_error = "UNCLASSIFIED"
+        safe_error = "UNCLASSIFIED"
+        if isinstance(exc, GatewayError):
+            candidate = str(exc)
+            prefix = "TEST_GATEWAY_ROUNDTRIP_FAILED_AT_"
+            if (
+                candidate.startswith(prefix)
+                and candidate.isascii()
+                and len(candidate) <= 120
+                and all(char.isupper() or char.isdigit() or char == "_" for char in candidate)
+            ):
+                safe_error = candidate
         print(json.dumps({
             "status": "WORKER_ERROR",
             "error": "WORKER_EXECUTION_FAILED",
