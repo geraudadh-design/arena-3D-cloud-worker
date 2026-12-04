@@ -1,25 +1,66 @@
-name: ARENA Command Bridge — One Read-Only Mission
+name: ARENA Command Bridge — Scheduled Read-Only Poller
 
 on:
-  issues:
-    types: [opened]
+  schedule:
+    - cron: "*/5 * * * *"
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: arena-worker-one-mission
   cancel-in-progress: false
 
 jobs:
-  run-one:
-    if: >-
-      ${{ github.event.issue.user.login == github.repository_owner &&
-          github.event.issue.title == '[ARENA-MISSION]' }}
+  poll-and-run:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Claim one authorized mission issue
+        id: claim
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner, repo, state: "open", per_page: 100, sort: "created", direction: "asc"
+            });
+            const candidate = issues.find(issue =>
+              !issue.pull_request &&
+              issue.title === "[ARENA-MISSION]" &&
+              issue.user?.login === owner &&
+              !issue.labels.some(label => ["arena-processing", "arena-completed", "arena-failed"].includes(label.name))
+            );
+            if (!candidate) {
+              core.setOutput("found", "false");
+              core.info("Aucune mission admissible.");
+              return;
+            }
+
+            for (const [name, color, description] of [
+              ["arena-processing", "1d76db", "Mission ARENA en cours de traitement"],
+              ["arena-completed", "0e8a16", "Mission ARENA terminée"],
+              ["arena-failed", "b60205", "Mission ARENA en échec"]
+            ]) {
+              try {
+                await github.rest.issues.createLabel({ owner, repo, name, color, description });
+              } catch (error) {
+                if (error.status !== 422) throw error;
+              }
+            }
+
+            await github.rest.issues.addLabels({
+              owner, repo, issue_number: candidate.number, labels: ["arena-processing"]
+            });
+            core.setOutput("found", "true");
+            core.setOutput("issue_number", String(candidate.number));
+            core.setOutput("mission_json", candidate.body || "");
+            core.info(`Mission #${candidate.number} réservée pour ce passage.`);
+
       - name: Download pinned repository source
+        if: steps.claim.outputs.found == 'true'
         env:
           GH_REPOSITORY: ${{ github.repository }}
           GH_COMMIT: ${{ github.sha }}
@@ -31,11 +72,14 @@ jobs:
           tar -xzf /tmp/arena-source.tar.gz --strip-components=1 -C source
 
       - name: Set up Python
+        if: steps.claim.outputs.found == 'true'
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.11"
 
       - name: Run authorized mission
+        id: worker
+        if: steps.claim.outputs.found == 'true'
         working-directory: source
         env:
           PYTHONPATH: src
@@ -43,10 +87,38 @@ jobs:
           ARENA_SECRET: ${{ secrets.ARENA_SECRET }}
           ARENA_GATEWAY_URL: ${{ secrets.ARENA_GATEWAY_URL }}
           ARENA_GATEWAY_TOKEN: ${{ secrets.ARENA_GATEWAY_TOKEN }}
-          ARENA_MISSION_JSON: ${{ github.event.issue.body }}
+          ARENA_MISSION_JSON: ${{ steps.claim.outputs.mission_json }}
         run: |
           test -n "$ARENA_URL"
           test -n "$ARENA_SECRET"
           test -n "$ARENA_GATEWAY_URL"
           test -n "$ARENA_GATEWAY_TOKEN"
           python -m arena_worker.worker_cli
+
+      - name: Finalize mission issue
+        if: always() && steps.claim.outputs.found == 'true'
+        uses: actions/github-script@v7
+        env:
+          ISSUE_NUMBER: ${{ steps.claim.outputs.issue_number }}
+          WORKER_OUTCOME: ${{ steps.worker.outcome }}
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const issue_number = Number(process.env.ISSUE_NUMBER);
+            const success = process.env.WORKER_OUTCOME === "success";
+            const terminalLabel = success ? "arena-completed" : "arena-failed";
+            await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [terminalLabel] });
+            await github.rest.issues.removeLabel({ owner, repo, issue_number, name: "arena-processing" }).catch(() => {});
+            if (success) {
+              await github.rest.issues.update({ owner, repo, issue_number, state: "closed", state_reason: "completed" });
+              await github.rest.issues.createComment({
+                owner, repo, issue_number,
+                body: "Mission ARENA exécutée avec succès par le worker en mode lecture seule. Aucun fichier de production n’a été modifié."
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number,
+                body: "Le worker ARENA n’a pas terminé correctement. La mission est marquée en échec et ne sera pas relancée automatiquement. Consulter les journaux GitHub Actions."
+              });
+            }
