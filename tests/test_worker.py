@@ -55,6 +55,7 @@ class MissionRunnerTests(unittest.TestCase):
         self.assertEqual(result["evidence"]["file_count"], 1)
         self.assertEqual(result["evidence"]["folder_count"], 1)
         self.assertFalse(result["evidence"]["truncated"])
+        self.assertEqual(result["evidence"]["entries"], self.gateway.inventory.return_value["entries"])
 
     def test_unsupported_action_is_never_executed(self):
         self.cc.claim_next.return_value = lease("test_character")

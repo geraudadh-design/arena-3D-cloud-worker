@@ -69,6 +69,9 @@ class MissionRunner:
                 "truncated": inventory.get("truncated", True),
                 "max_depth": inventory.get("maxDepth", 8),
                 "max_items": inventory.get("maxItems", 1000),
+                # Keep the bounded metadata listing in the mission evidence so
+                # the folder tree can be inspected without downloading files.
+                "entries": entries,
             }
             result = {
                 "status": "COMPLETED",
