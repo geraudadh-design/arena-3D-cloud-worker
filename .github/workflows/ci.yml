@@ -2,6 +2,8 @@ name: ARENA Worker CI
 
 on:
   push:
+    branches: [main, feat/arena-command-bridge]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 

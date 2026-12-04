@@ -7,7 +7,6 @@ production files.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable
 
 from arena_worker.command_center import CommandCenterClient, CommandCenterError
 from arena_worker.gateway import DriveGatewayClient, GatewayError
@@ -18,7 +17,7 @@ class MissionRunner:
     command_center: CommandCenterClient
     gateway: DriveGatewayClient
 
-    def run_once(self) -> dict:
+    def run_once(self, expected_mission_id: str | None = None) -> dict:
         """Claim at most one mission, verify its lease, execute, and complete."""
         self.command_center.ping()
         self.gateway.ping()
@@ -27,13 +26,22 @@ class MissionRunner:
         if lease.get("status") == "EMPTY":
             return {"status": "EMPTY"}
 
+        # Fail closed if a different queue item races ahead of this command.
+        claimed_mission_id = lease.get("mission_id")
+        if expected_mission_id and claimed_mission_id != expected_mission_id:
+            return {
+                "status": "QUEUE_ORDER_MISMATCH",
+                "expected_mission_id": expected_mission_id,
+                "claimed_mission_id": claimed_mission_id,
+                "note": "No mission code was executed; the unrelated lease will expire and be reconciled.",
+            }
+
         self._verify_lease(lease)
         self.command_center.heartbeat(lease)
 
         mission = lease["mission"]
         action = mission.get("action")
         if action != "inventory_readonly":
-            # Do not reinterpret unknown mission instructions as executable work.
             result = {
                 "status": "FAILED",
                 "error_code": "UNSUPPORTED_READ_ONLY_HANDLER",
