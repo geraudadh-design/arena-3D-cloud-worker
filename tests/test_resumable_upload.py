@@ -272,5 +272,28 @@ class ResumableUploadTests(unittest.TestCase):
         self.client._post.assert_not_called()
 
 
+    def test_idempotent_start_can_return_already_completed_receipt(self):
+        checkpoints = []
+        self.client._post = Mock(return_value={
+            "status": "UPLOAD_COMPLETED",
+            "fileId": "drive-file-already-done",
+            "fileName": "already-done.bin",
+            "fileSize": len(self.content),
+            "sha256": self.digest,
+            "idempotentReplay": True,
+        })
+        result = self.client.upload_bytes_resumable(
+            "already-done.bin",
+            self.content,
+            checkpoint_callback=checkpoints.append,
+        )
+        self.assertEqual(result["fileId"], "drive-file-already-done")
+        self.assertEqual(result["sha256"], self.digest)
+        self.assertTrue(checkpoints[-1]["completed"])
+        self.assertEqual(checkpoints[-1]["fileId"], "drive-file-already-done")
+        self.assertEqual(self.client._post.call_args.args[0], "upload_start")
+        self.client._post.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
