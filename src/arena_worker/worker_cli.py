@@ -55,6 +55,18 @@ def build_mission_request(raw: str) -> dict:
             "authorization": "READ_ONLY",
             "target": "TEST",
         }
+    elif action == "gateway_test_transfer_roundtrip":
+        if set(payload) != {"action", "authorization", "target"}:
+            raise ValueError("MISSION_SCHEMA_INVALID")
+        if payload.get("authorization") != "TEST_TRANSFER":
+            raise ValueError("MISSION_AUTHORIZATION_INVALID")
+        if payload.get("target") != "TEST":
+            raise ValueError("MISSION_TARGET_NOT_ALLOWED")
+        mission_fields = {
+            "action": action,
+            "authorization": "TEST_TRANSFER",
+            "target": "TEST",
+        }
     else:
         raise ValueError("MISSION_ACTION_NOT_ENABLED")
 
@@ -140,6 +152,62 @@ def run_gateway_test_diagnostics(gateway: DriveGatewayClient) -> dict:
     }
 
 
+def run_gateway_test_transfer_roundtrip(gateway: DriveGatewayClient) -> dict:
+    """Upload one harmless fixture to the pinned TEST Drive and verify read-back."""
+    ping = gateway.ping()
+    if (
+        ping.get("ok") is not True
+        or ping.get("service") != "ARENA_DRIVE_GATEWAY"
+        or ping.get("version") != "1.2.3"
+        or ping.get("status") != "ONLINE"
+    ):
+        raise GatewayError("TEST_GATEWAY_PING_UNEXPECTED")
+
+    file_name = "ARENA_TEST_GATEWAY_ROUNDTRIP.txt"
+    content = (
+        b"ARENA TEST GATEWAY ROUNDTRIP\n"
+        b"Purpose: validate TEST-only upload and download integrity.\n"
+        b"This harmless fixture contains no personal or production data.\n"
+    )
+    import hashlib
+
+    expected_sha256 = hashlib.sha256(content).hexdigest()
+    uploaded = gateway.upload_bytes(file_name, content, "text/plain")
+    file_id = uploaded.get("fileId")
+    if not isinstance(file_id, str) or not file_id:
+        raise GatewayError("TEST_GATEWAY_UPLOAD_FILE_ID_INVALID")
+    if uploaded.get("fileSize") != len(content) or uploaded.get("sha256") != expected_sha256:
+        raise GatewayError("TEST_GATEWAY_UPLOAD_RECEIPT_INVALID")
+
+    downloaded = gateway.download_bytes(file_id)
+    actual_sha256 = hashlib.sha256(downloaded).hexdigest()
+    if downloaded != content or actual_sha256 != expected_sha256:
+        raise GatewayError("TEST_GATEWAY_ROUNDTRIP_INTEGRITY_FAILED")
+
+    return {
+        "status": "COMPLETED",
+        "action": "gateway_test_transfer_roundtrip",
+        "target": "TEST",
+        "file_name": file_name,
+        "file_id": file_id,
+        "file_size": len(content),
+        "sha256": expected_sha256,
+        "verification": {
+            "upload_receipt": "VERIFIED",
+            "download_readback": "VERIFIED",
+            "byte_for_byte_match": True,
+        },
+        "safety": {
+            "test_only": True,
+            "production_accessed": False,
+            "command_center_contacted": False,
+            "production_files_modified": False,
+            "test_file_uploaded": True,
+            "test_file_downloaded_for_verification": True,
+        },
+    }
+
+
 def main() -> int:
     try:
         command_requested = "ARENA_MISSION_JSON" in os.environ
@@ -147,11 +215,15 @@ def main() -> int:
 
         if command_requested:
             mission = build_mission_request(raw_request)
-            if mission["action"] == "gateway_test_diagnostics":
+            if mission["action"] in ("gateway_test_diagnostics", "gateway_test_transfer_roundtrip"):
                 gateway_config = GatewayConfig.from_env()
                 if gateway_config.url != TEST_GATEWAY_URL:
                     raise GatewayError("GATEWAY_URL_DOES_NOT_MATCH_PINNED_TEST_DEPLOYMENT")
-                result = run_gateway_test_diagnostics(DriveGatewayClient(gateway_config))
+                gateway = DriveGatewayClient(gateway_config)
+                if mission["action"] == "gateway_test_diagnostics":
+                    result = run_gateway_test_diagnostics(gateway)
+                else:
+                    result = run_gateway_test_transfer_roundtrip(gateway)
                 print(json.dumps(result, sort_keys=True))
                 return 0
 
