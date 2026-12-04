@@ -239,6 +239,10 @@ class DriveGatewayClient:
         if not session_id:
             if not idempotency_key or state.get("startPending") is not True:
                 raise GatewayError("Upload resume session ID is invalid.")
+            if type(state.get("nextChunkIndex")) is not int or state["nextChunkIndex"] != 0:
+                raise GatewayError("Upload resume position is invalid.")
+            if state.get("finalizationStarted") is not False:
+                raise GatewayError("Upload resume finalization flag is invalid.")
             started = request_start(idempotency_key)
             state.update(started)
             state["startPending"] = False
