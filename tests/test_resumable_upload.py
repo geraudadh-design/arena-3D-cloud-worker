@@ -109,5 +109,16 @@ class ResumableUploadTests(unittest.TestCase):
         self.client._post.assert_not_called()
 
 
+    def test_rejects_backslash_in_filename(self):
+        self.client._post = Mock()
+        with self.assertRaisesRegex(GatewayError, "filename is invalid"):
+            self.client.upload_bytes_resumable(
+                r"folder\\file.bin",
+                self.content,
+                checkpoint_callback=lambda state: None,
+            )
+        self.client._post.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
