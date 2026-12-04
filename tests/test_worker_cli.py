@@ -2,7 +2,13 @@ import unittest
 from unittest.mock import Mock
 
 from arena_worker.command_center import CommandCenterError
-from arena_worker.worker_cli import build_mission_request, require_idle_queue
+from arena_worker.gateway import GatewayError
+from arena_worker.worker_cli import (
+    TEST_GATEWAY_URL,
+    build_mission_request,
+    require_idle_queue,
+    run_gateway_test_diagnostics,
+)
 
 
 class CommandBridgeTests(unittest.TestCase):
@@ -13,6 +19,15 @@ class CommandBridgeTests(unittest.TestCase):
         self.assertRegex(mission["mission_id"], r"^ARENA_GH_[0-9]{8}_[0-9]{6}_[0-9]{6}$")
         self.assertEqual(mission["action"], "inventory_readonly")
         self.assertEqual(mission["authorization"], "READ_ONLY")
+
+    def test_builds_pinned_test_gateway_diagnostics_mission(self):
+        mission = build_mission_request(
+            '{"action":"gateway_test_diagnostics","authorization":"READ_ONLY","target":"TEST"}'
+        )
+        self.assertEqual(mission["action"], "gateway_test_diagnostics")
+        self.assertEqual(mission["target"], "TEST")
+        self.assertEqual(mission["authorization"], "READ_ONLY")
+        self.assertIn("/macros/s/", TEST_GATEWAY_URL)
 
     def test_rejects_empty_command(self):
         with self.assertRaisesRegex(ValueError, "MISSION_JSON_INVALID"):
@@ -40,6 +55,12 @@ class CommandBridgeTests(unittest.TestCase):
                 '{"action":"inventory_readonly","authorization":"WRITE"}'
             )
 
+    def test_rejects_non_test_gateway_target(self):
+        with self.assertRaisesRegex(ValueError, "MISSION_TARGET_NOT_ALLOWED"):
+            build_mission_request(
+                '{"action":"gateway_test_diagnostics","authorization":"READ_ONLY","target":"PRODUCTION"}'
+            )
+
     def test_requires_idle_queue(self):
         client = Mock()
         client.status.return_value = {
@@ -61,6 +82,58 @@ class CommandBridgeTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(CommandCenterError, "QUEUE_NOT_IDLE"):
             require_idle_queue(client)
+
+
+class GatewayTestDiagnosticsTests(unittest.TestCase):
+    def setUp(self):
+        self.gateway = Mock()
+        self.gateway.ping.return_value = {
+            "ok": True,
+            "service": "ARENA_DRIVE_GATEWAY",
+            "version": "1.2.3",
+            "status": "ONLINE",
+        }
+        self.gateway.list_files.return_value = {
+            "ok": True,
+            "inbox": {"totalFiles": 0, "returnedFiles": 0, "truncated": False},
+            "outbox": {"totalFiles": 0, "returnedFiles": 0, "truncated": False},
+        }
+        self.gateway.inventory.return_value = {
+            "ok": True,
+            "entries": [
+                {"type": "folder", "name": "INBOX"},
+                {"type": "folder", "name": "OUTBOX"},
+                {"type": "folder", "name": "TEMP"},
+            ],
+            "truncated": False,
+        }
+
+    def test_runs_only_read_only_gateway_checks(self):
+        result = run_gateway_test_diagnostics(self.gateway)
+        self.gateway.ping.assert_called_once_with()
+        self.gateway.list_files.assert_called_once_with()
+        self.gateway.inventory.assert_called_once_with(max_depth=2, max_items=100)
+        self.gateway.upload_bytes.assert_not_called()
+        self.gateway.download_bytes.assert_not_called()
+        self.assertEqual(result["status"], "COMPLETED")
+        self.assertEqual(result["target"], "TEST")
+        self.assertEqual(result["inventory"]["folder_count"], 3)
+        self.assertTrue(result["safety"]["read_only"])
+        self.assertFalse(result["safety"]["file_contents_downloaded"])
+        self.assertFalse(result["safety"]["files_created_or_modified"])
+        self.assertFalse(result["safety"]["command_center_contacted"])
+
+    def test_rejects_unexpected_gateway_version(self):
+        self.gateway.ping.return_value["version"] = "9.9.9"
+        with self.assertRaisesRegex(GatewayError, "TEST_GATEWAY_PING_UNEXPECTED"):
+            run_gateway_test_diagnostics(self.gateway)
+        self.gateway.list_files.assert_not_called()
+
+    def test_rejects_invalid_folder_listing(self):
+        self.gateway.list_files.return_value = {"ok": True, "inbox": {}}
+        with self.assertRaisesRegex(GatewayError, "TEST_GATEWAY_LIST_RESPONSE_INVALID"):
+            run_gateway_test_diagnostics(self.gateway)
+        self.gateway.inventory.assert_not_called()
 
 
 if __name__ == "__main__":
