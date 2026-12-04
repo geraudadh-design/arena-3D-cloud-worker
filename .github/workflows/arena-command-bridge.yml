@@ -96,7 +96,7 @@ jobs:
           ARENA_GATEWAY_TEST_TOKEN: ${{ secrets.ARENA_GATEWAY_TEST_TOKEN }}
           ARENA_MISSION_JSON: ${{ steps.claim.outputs.mission_json }}
         run: |
-          python - <<'PY'
+          ACTION="$(python - <<'PY'
           import json
           import os
           import sys
@@ -104,7 +104,7 @@ jobs:
           try:
               mission = json.loads(os.environ.get("ARENA_MISSION_JSON", ""))
           except (TypeError, json.JSONDecodeError):
-              print("MISSION_JSON_INVALID")
+              print("MISSION_JSON_INVALID", file=sys.stderr)
               sys.exit(1)
 
           action = mission.get("action") if isinstance(mission, dict) else None
@@ -113,21 +113,25 @@ jobs:
           elif action == "inventory_readonly":
               required = ["ARENA_GATEWAY_URL", "ARENA_GATEWAY_TOKEN", "ARENA_URL", "ARENA_SECRET"]
           else:
-              print("MISSION_ACTION_NOT_ENABLED")
+              print("MISSION_ACTION_NOT_ENABLED", file=sys.stderr)
               sys.exit(1)
 
           missing = [name for name in required if not os.environ.get(name, "").strip()]
           if missing:
-              print("MISSING_REQUIRED_GITHUB_SECRETS=" + ",".join(missing))
+              print("MISSING_REQUIRED_GITHUB_SECRETS=" + ",".join(missing), file=sys.stderr)
               sys.exit(1)
 
-          # Route the TEST-only mission to its dedicated credentials without
-          # changing or exposing the production secrets.
-          if action == "gateway_test_diagnostics":
-              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
-                  env_file.write("ARENA_GATEWAY_URL=" + os.environ["ARENA_GATEWAY_TEST_URL"] + "\n")
-                  env_file.write("ARENA_GATEWAY_TOKEN=" + os.environ["ARENA_GATEWAY_TEST_TOKEN"] + "\n")
+          print(action)
           PY
+          )"
+
+          # Export TEST credentials in this same shell process only for the
+          # TEST diagnostics action. Production secrets remain untouched.
+          if [ "$ACTION" = "gateway_test_diagnostics" ]; then
+            export ARENA_GATEWAY_URL="$ARENA_GATEWAY_TEST_URL"
+            export ARENA_GATEWAY_TOKEN="$ARENA_GATEWAY_TEST_TOKEN"
+          fi
+
           python -m arena_worker.worker_cli
 
       - name: Finalize mission issue
