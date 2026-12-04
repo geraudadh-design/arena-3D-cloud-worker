@@ -36,7 +36,7 @@ class MissionRunnerTests(unittest.TestCase):
                 {"type": "folder", "name": "01_ASSETS"},
                 {"type": "file", "name": "character.blend"},
             ],
-            "truncated": False, "maxDepth": 5, "maxItems": 500,
+            "truncated": False, "maxDepth": 8, "maxItems": 1000,
         }
         self.runner = MissionRunner(self.cc, self.gateway)
 
@@ -47,7 +47,7 @@ class MissionRunnerTests(unittest.TestCase):
 
     def test_inventory_readonly_uses_bounded_root_inventory(self):
         result = self.runner.run_once()
-        self.gateway.inventory.assert_called_once_with(max_depth=5, max_items=500)
+        self.gateway.inventory.assert_called_once_with(max_depth=8, max_items=1000)
         self.gateway.list_files.assert_not_called()
         self.cc.heartbeat.assert_called()
         self.cc.complete.assert_called_once()
