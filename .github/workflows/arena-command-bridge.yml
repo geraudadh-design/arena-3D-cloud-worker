@@ -125,8 +125,8 @@ jobs:
           # changing or exposing the production secrets.
           if action == "gateway_test_diagnostics":
               with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
-                  env_file.write("ARENA_GATEWAY_URL=" + os.environ["ARENA_GATEWAY_TEST_URL"] + "\\n")
-                  env_file.write("ARENA_GATEWAY_TOKEN=" + os.environ["ARENA_GATEWAY_TEST_TOKEN"] + "\\n")
+                  env_file.write("ARENA_GATEWAY_URL=" + os.environ["ARENA_GATEWAY_TEST_URL"] + "\n")
+                  env_file.write("ARENA_GATEWAY_TOKEN=" + os.environ["ARENA_GATEWAY_TEST_TOKEN"] + "\n")
           PY
           python -m arena_worker.worker_cli
 
