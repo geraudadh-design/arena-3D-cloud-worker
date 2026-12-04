@@ -188,7 +188,9 @@ class DriveGatewayClient:
                 file_id = started.get("fileId")
                 if (
                     not isinstance(file_id, str) or not file_id
+                    or type(started.get("fileSize")) is not int
                     or started.get("fileSize") != len(content)
+                    or started.get("fileName", file_name) != file_name
                     or started.get("sha256") != digest
                 ):
                     raise GatewayError("Gateway completed upload receipt is invalid.")
