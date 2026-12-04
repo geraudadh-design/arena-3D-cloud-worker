@@ -7,6 +7,8 @@
 The `DriveGatewayClient.upload_bytes_resumable` method:
 
 - hashes the exact payload and binds a checkpoint to filename, size, MIME type, and SHA-256;
+- generates and durably checkpoints a stable 128-bit idempotency key before calling `upload_start`;
+- retries a pending start with the same key after a lost response, and accepts a verified already-completed receipt;
 - records the Gateway session ID and chunk geometry before sending chunks;
 - advances `nextChunkIndex` only after a chunk acknowledgement and a successful checkpoint callback;
 - re-sends the last unconfirmed chunk after interruption;
@@ -18,13 +20,13 @@ The caller owns checkpoint durability. The callback must commit the checkpoint t
 
 ## Known gap: lost upload-start response
 
-If the Gateway creates a session but the response to `upload_start` is lost, the client has no session ID to checkpoint. Retrying can create a second session. The current client cannot close this gap by itself.
+The client now retains the operation key before `upload_start` and reuses it on retry. However, the current saved Gateway V1.2.3 `upload_start` implementation still ignores `idempotencyKey` and generates a fresh random session ID on every call. Therefore the end-to-end lost-start guarantee remains unavailable until the Gateway-side patch is applied and tested. Do not use this new client path for real transfers against the unpatched Gateway.
 
 ## Required server-side protocol
 
 Before production use, add an additive, authenticated Gateway protocol:
 
-1. **Stable idempotency key** — client generates a cryptographically random transfer key before `upload_start`; the server atomically binds it to one session and immutable metadata (name, size, MIME type, SHA-256, destination).
+1. **Stable idempotency key** — client generates a cryptographically random transfer key before `upload_start`; the server binds it to one session and immutable metadata (name, size, MIME type, SHA-256, destination). The proposed Apps Script implementation uses the 32-hex key as the session ID, so the session record itself is the durable key-to-session binding.
 2. **Idempotent start** — repeated `upload_start` with the same key and identical metadata returns the same session. Reuse with different metadata is rejected.
 3. **Session lookup** — client can retrieve session state using the idempotency key after a lost start response or worker restart.
 4. **Idempotent chunk write** — writing the same chunk index with identical bytes succeeds as a no-op; writing different bytes to an already acknowledged index is rejected.
@@ -74,7 +76,7 @@ Interruption during FINALIZING:
 
 ## Acceptance tests before production
 
-- Lost `upload_start` response followed by retry returns the original session.
+- Lost `upload_start` response followed by retry returns the original session, including same-key/different-payload rejection and completed-operation replay.
 - Worker termination after any acknowledged chunk resumes at the first unacknowledged chunk.
 - Lost chunk response can be retried without corrupting or duplicating chunk data.
 - Two concurrent workers cannot advance one transfer with conflicting checkpoints.
