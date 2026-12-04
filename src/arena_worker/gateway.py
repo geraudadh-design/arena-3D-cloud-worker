@@ -141,6 +141,119 @@ class DriveGatewayClient:
             raise GatewayError("Uploaded file integrity verification failed.")
         return finished
 
+    def upload_bytes_resumable(
+        self,
+        file_name: str,
+        content: bytes,
+        mime_type: str = "application/octet-stream",
+        *,
+        checkpoint_callback,
+        resume_state: dict | None = None,
+    ) -> dict:
+        """Upload in resumable chunks using caller-owned durable checkpoints.
+
+        The callback must durably save each checkpoint before returning. A
+        resumed transfer safely resends the last unconfirmed chunk. Once
+        finalization has been attempted, automatic replay is deliberately
+        refused because older Gateways may not implement idempotent finish.
+        """
+        if not callable(checkpoint_callback):
+            raise GatewayError("A durable checkpoint_callback is required.")
+        if not isinstance(content, bytes) or not content:
+            raise GatewayError("Upload content must be non-empty bytes.")
+        if len(content) > self.MAX_FILE_SIZE:
+            raise GatewayError("Upload exceeds the Gateway 5 MiB limit.")
+        if not file_name or "/" in file_name or "\\\\" in file_name:
+            raise GatewayError("Upload filename is invalid.")
+
+        digest = hashlib.sha256(content).hexdigest()
+        expected_chunks_for = lambda size: (len(content) + size - 1) // size
+
+        if resume_state is None:
+            started = self._post(
+                "upload_start",
+                fileName=file_name,
+                fileSize=len(content),
+                sha256=digest,
+                mimeType=mime_type,
+            )
+            session_id = started.get("sessionId")
+            chunk_size = started.get("chunkSize", self.CHUNK_SIZE)
+            total_chunks = started.get("totalChunks")
+            if not isinstance(session_id, str) or not session_id:
+                raise GatewayError("Gateway upload session response is invalid.")
+            if not isinstance(chunk_size, int) or chunk_size <= 0:
+                raise GatewayError("Gateway upload chunk size is invalid.")
+            if total_chunks != expected_chunks_for(chunk_size):
+                raise GatewayError("Gateway upload chunk count is inconsistent.")
+            state = {
+                "version": 1,
+                "sessionId": session_id,
+                "fileName": file_name,
+                "fileSize": len(content),
+                "mimeType": mime_type,
+                "sha256": digest,
+                "chunkSize": chunk_size,
+                "totalChunks": total_chunks,
+                "nextChunkIndex": 0,
+                "finalizationStarted": False,
+            }
+            checkpoint_callback(dict(state))
+        else:
+            if not isinstance(resume_state, dict):
+                raise GatewayError("Upload resume checkpoint is invalid.")
+            state = dict(resume_state)
+            expected = {
+                "version": 1,
+                "fileName": file_name,
+                "fileSize": len(content),
+                "mimeType": mime_type,
+                "sha256": digest,
+            }
+            if any(state.get(key) != value for key, value in expected.items()):
+                raise GatewayError("Upload resume checkpoint does not match this payload.")
+            session_id = state.get("sessionId")
+            chunk_size = state.get("chunkSize")
+            total_chunks = state.get("totalChunks")
+            next_index = state.get("nextChunkIndex")
+            if not isinstance(session_id, str) or not session_id:
+                raise GatewayError("Upload resume session ID is invalid.")
+            if not isinstance(chunk_size, int) or chunk_size <= 0:
+                raise GatewayError("Upload resume chunk size is invalid.")
+            if total_chunks != expected_chunks_for(chunk_size):
+                raise GatewayError("Upload resume chunk count is invalid.")
+            if type(next_index) is not int or not 0 <= next_index <= total_chunks:
+                raise GatewayError("Upload resume position is invalid.")
+            if state.get("finalizationStarted") is True:
+                raise GatewayError(
+                    "UPLOAD_FINALIZATION_OUTCOME_UNKNOWN: inspect the Gateway before retrying finish."
+                )
+            if state.get("finalizationStarted") is not False:
+                raise GatewayError("Upload resume finalization flag is invalid.")
+
+        for index in range(state["nextChunkIndex"], total_chunks):
+            part = content[index * chunk_size:(index + 1) * chunk_size]
+            self._post(
+                "upload_chunk",
+                sessionId=session_id,
+                index=index,
+                data=base64.b64encode(part).decode("ascii"),
+            )
+            state["nextChunkIndex"] = index + 1
+            checkpoint_callback(dict(state))
+
+        # Persist this barrier before calling finish. If the response is lost,
+        # a later process will not blindly create a duplicate on an older API.
+        state["finalizationStarted"] = True
+        checkpoint_callback(dict(state))
+        finished = self._post("upload_finish", sessionId=session_id)
+        if finished.get("sha256") != digest or finished.get("fileSize") != len(content):
+            raise GatewayError("Uploaded file integrity verification failed.")
+        state["completed"] = True
+        state["fileId"] = finished.get("fileId")
+        checkpoint_callback(dict(state))
+        return finished
+
     def download_bytes(self, file_id: str) -> bytes:
         if not isinstance(file_id, str) or not file_id.strip():
             raise GatewayError("A valid Drive file ID is required.")
