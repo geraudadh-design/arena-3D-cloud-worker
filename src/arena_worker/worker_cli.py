@@ -167,9 +167,9 @@ def run_gateway_test_transfer_roundtrip(gateway: DriveGatewayClient) -> dict:
 
         file_name = "ARENA_TEST_GATEWAY_ROUNDTRIP.txt"
         content = (
-            b"ARENA TEST GATEWAY ROUNDTRIP\\n"
-            b"Purpose: validate TEST-only upload and download integrity.\\n"
-            b"This harmless fixture contains no personal or production data.\\n"
+            b"ARENA TEST GATEWAY ROUNDTRIP\n"
+            b"Purpose: validate TEST-only upload and download integrity.\n"
+            b"This harmless fixture contains no personal or production data.\n"
         )
         import hashlib
 
