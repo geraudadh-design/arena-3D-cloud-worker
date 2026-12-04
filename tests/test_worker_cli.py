@@ -14,6 +14,10 @@ class CommandBridgeTests(unittest.TestCase):
         self.assertEqual(mission["action"], "inventory_readonly")
         self.assertEqual(mission["authorization"], "READ_ONLY")
 
+    def test_rejects_empty_command(self):
+        with self.assertRaisesRegex(ValueError, "MISSION_JSON_INVALID"):
+            build_mission_request("")
+
     def test_rejects_non_json(self):
         with self.assertRaisesRegex(ValueError, "MISSION_JSON_INVALID"):
             build_mission_request("not-json")
