@@ -170,5 +170,84 @@ class ResumableUploadTests(unittest.TestCase):
         self.client._post.assert_not_called()
 
 
+    def test_lost_upload_start_response_reuses_precommitted_idempotency_key(self):
+        checkpoints = []
+        calls = []
+        start_seen = {}
+
+        def post(action, **fields):
+            calls.append((action, fields))
+            if action == "upload_start":
+                key = fields["idempotencyKey"]
+                if key not in start_seen:
+                    start_seen[key] = "session-start-recovered"
+                    raise GatewayError("simulated lost upload_start response")
+                self.assertEqual(start_seen[key], "session-start-recovered")
+                return {
+                    "sessionId": start_seen[key],
+                    "chunkSize": 64,
+                    "totalChunks": 1,
+                }
+            if action == "upload_finish":
+                return {
+                    "fileId": "drive-file-start-recovered",
+                    "fileSize": len(self.content),
+                    "sha256": self.digest,
+                }
+            return {"status": "CHUNK_RECEIVED"}
+
+        self.client._post = Mock(side_effect=post)
+        with self.assertRaisesRegex(GatewayError, "lost upload_start response"):
+            self.client.upload_bytes_resumable(
+                "start-recovery.bin",
+                self.content,
+                checkpoint_callback=checkpoints.append,
+            )
+
+        # The operation key must already be durable even though start failed.
+        pending = checkpoints[-1]
+        self.assertTrue(pending["startPending"])
+        self.assertRegex(pending["idempotencyKey"], r"^[0-9a-f]{32}$")
+        self.assertNotIn("sessionId", pending)
+
+        calls.clear()
+        result = self.client.upload_bytes_resumable(
+            "start-recovery.bin",
+            self.content,
+            checkpoint_callback=checkpoints.append,
+            resume_state=pending,
+        )
+        self.assertEqual(result["fileId"], "drive-file-start-recovered")
+        start_calls = [fields for action, fields in calls if action == "upload_start"]
+        self.assertEqual(len(start_calls), 1)
+        self.assertEqual(start_calls[0]["idempotencyKey"], pending["idempotencyKey"])
+        self.assertEqual(start_calls[0]["fileName"], "start-recovery.bin")
+        self.assertFalse(checkpoints[-1]["startPending"])
+        self.assertEqual(checkpoints[-1]["sessionId"], "session-start-recovered")
+        self.assertTrue(checkpoints[-1]["completed"])
+
+    def test_rejects_malformed_idempotency_key_before_network(self):
+        checkpoint = {
+            "version": 1,
+            "idempotencyKey": "not-a-valid-operation-key",
+            "startPending": True,
+            "fileName": "bad-key.bin",
+            "fileSize": len(self.content),
+            "mimeType": "application/octet-stream",
+            "sha256": self.digest,
+            "nextChunkIndex": 0,
+            "finalizationStarted": False,
+        }
+        self.client._post = Mock()
+        with self.assertRaisesRegex(GatewayError, "idempotency key is invalid"):
+            self.client.upload_bytes_resumable(
+                "bad-key.bin",
+                self.content,
+                checkpoint_callback=lambda state: None,
+                resume_state=checkpoint,
+            )
+        self.client._post.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
