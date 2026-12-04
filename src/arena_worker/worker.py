@@ -51,7 +51,7 @@ class MissionRunner:
             return result
 
         try:
-            inventory = self.gateway.inventory(max_depth=5, max_items=500)
+            inventory = self.gateway.inventory(max_depth=8, max_items=1000)
             if not isinstance(inventory, dict):
                 raise GatewayError("Gateway inventory response is invalid.")
             entries = inventory.get("entries")
@@ -67,8 +67,8 @@ class MissionRunner:
                 "file_count": files,
                 "folder_count": folders,
                 "truncated": inventory.get("truncated", True),
-                "max_depth": inventory.get("maxDepth", 5),
-                "max_items": inventory.get("maxItems", 500),
+                "max_depth": inventory.get("maxDepth", 8),
+                "max_items": inventory.get("maxItems", 1000),
             }
             result = {
                 "status": "COMPLETED",
