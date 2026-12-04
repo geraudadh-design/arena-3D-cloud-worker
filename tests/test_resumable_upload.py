@@ -249,5 +249,33 @@ class ResumableUploadTests(unittest.TestCase):
         self.client._post.assert_not_called()
 
 
+    def test_rejects_invalid_position_in_pending_start_checkpoint(self):
+        checkpoint = {
+            "version": 1,
+            "idempotencyKey": "0123456789abcdef0123456789abcdef",
+            "startPending": True,
+            "fileName": "bad-position.bin",
+            "fileSize": len(self.content),
+            "mimeType": "application/octet-stream",
+            "sha256": self.digest,
+            "nextChunkIndex": True,
+            "finalizationStarted": False,
+        }
+        self.client._post = Mock(return_value={
+            "sessionId": "session-pending",
+            "chunkSize": 64,
+            "totalChunks": 1,
+        })
+        with self.assertRaisesRegex(GatewayError, "resume position is invalid"):
+            self.client.upload_bytes_resumable(
+                "bad-position.bin",
+                self.content,
+                checkpoint_callback=lambda state: None,
+                resume_state=checkpoint,
+            )
+        self.client._post.assert_called_once()
+        self.assertEqual(self.client._post.call_args.args[0], "upload_start")
+
+
 if __name__ == "__main__":
     unittest.main()
