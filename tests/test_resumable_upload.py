@@ -261,11 +261,7 @@ class ResumableUploadTests(unittest.TestCase):
             "nextChunkIndex": True,
             "finalizationStarted": False,
         }
-        self.client._post = Mock(return_value={
-            "sessionId": "session-pending",
-            "chunkSize": 64,
-            "totalChunks": 1,
-        })
+        self.client._post = Mock()
         with self.assertRaisesRegex(GatewayError, "resume position is invalid"):
             self.client.upload_bytes_resumable(
                 "bad-position.bin",
@@ -273,8 +269,7 @@ class ResumableUploadTests(unittest.TestCase):
                 checkpoint_callback=lambda state: None,
                 resume_state=checkpoint,
             )
-        self.client._post.assert_called_once()
-        self.assertEqual(self.client._post.call_args.args[0], "upload_start")
+        self.client._post.assert_not_called()
 
 
 if __name__ == "__main__":
