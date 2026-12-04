@@ -200,6 +200,16 @@ class GatewayTestTransferRoundtripTests(unittest.TestCase):
             run_gateway_test_transfer_roundtrip(self.gateway)
         self.gateway.upload_bytes.assert_not_called()
 
+    def test_reports_failed_stage_without_exposing_exception_text(self):
+        self.gateway.upload_bytes.side_effect = RuntimeError("sensitive response content")
+        with self.assertRaisesRegex(
+            GatewayError,
+            "TEST_GATEWAY_ROUNDTRIP_FAILED_AT_UPLOAD_RuntimeError",
+        ) as raised:
+            run_gateway_test_transfer_roundtrip(self.gateway)
+        self.assertNotIn("sensitive response content", str(raised.exception))
+        self.gateway.download_bytes.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
