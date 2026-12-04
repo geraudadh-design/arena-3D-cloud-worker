@@ -8,6 +8,7 @@ from arena_worker.worker_cli import (
     build_mission_request,
     require_idle_queue,
     run_gateway_test_diagnostics,
+    run_gateway_test_transfer_roundtrip,
 )
 
 
@@ -28,6 +29,20 @@ class CommandBridgeTests(unittest.TestCase):
         self.assertEqual(mission["target"], "TEST")
         self.assertEqual(mission["authorization"], "READ_ONLY")
         self.assertIn("/macros/s/", TEST_GATEWAY_URL)
+
+    def test_builds_pinned_test_gateway_transfer_mission(self):
+        mission = build_mission_request(
+            '{"action":"gateway_test_transfer_roundtrip","authorization":"TEST_TRANSFER","target":"TEST"}'
+        )
+        self.assertEqual(mission["action"], "gateway_test_transfer_roundtrip")
+        self.assertEqual(mission["target"], "TEST")
+        self.assertEqual(mission["authorization"], "TEST_TRANSFER")
+
+    def test_rejects_read_only_authorization_for_test_transfer(self):
+        with self.assertRaisesRegex(ValueError, "MISSION_AUTHORIZATION_INVALID"):
+            build_mission_request(
+                '{"action":"gateway_test_transfer_roundtrip","authorization":"READ_ONLY","target":"TEST"}'
+            )
 
     def test_rejects_empty_command(self):
         with self.assertRaisesRegex(ValueError, "MISSION_JSON_INVALID"):
@@ -134,6 +149,56 @@ class GatewayTestDiagnosticsTests(unittest.TestCase):
         with self.assertRaisesRegex(GatewayError, "TEST_GATEWAY_LIST_RESPONSE_INVALID"):
             run_gateway_test_diagnostics(self.gateway)
         self.gateway.inventory.assert_not_called()
+
+
+class GatewayTestTransferRoundtripTests(unittest.TestCase):
+    def setUp(self):
+        self.gateway = Mock()
+        self.content = (
+            b"ARENA TEST GATEWAY ROUNDTRIP\\n"
+            b"Purpose: validate TEST-only upload and download integrity.\\n"
+            b"This harmless fixture contains no personal or production data.\\n"
+        )
+        import hashlib
+        self.digest = hashlib.sha256(self.content).hexdigest()
+        self.gateway.ping.return_value = {
+            "ok": True, "service": "ARENA_DRIVE_GATEWAY",
+            "version": "1.2.3", "status": "ONLINE",
+        }
+        self.gateway.upload_bytes.return_value = {
+            "fileId": "test-drive-file-id",
+            "fileSize": len(self.content),
+            "sha256": self.digest,
+        }
+        self.gateway.download_bytes.return_value = self.content
+
+    def test_uploads_then_reads_back_and_verifies_fixture(self):
+        result = run_gateway_test_transfer_roundtrip(self.gateway)
+        self.gateway.ping.assert_called_once_with()
+        self.gateway.upload_bytes.assert_called_once_with(
+            "ARENA_TEST_GATEWAY_ROUNDTRIP.txt", self.content, "text/plain"
+        )
+        self.gateway.download_bytes.assert_called_once_with("test-drive-file-id")
+        self.assertEqual(result["status"], "COMPLETED")
+        self.assertTrue(result["verification"]["byte_for_byte_match"])
+        self.assertFalse(result["safety"]["production_accessed"])
+
+    def test_rejects_bad_upload_receipt_without_downloading(self):
+        self.gateway.upload_bytes.return_value["sha256"] = "0" * 64
+        with self.assertRaisesRegex(GatewayError, "UPLOAD_RECEIPT_INVALID"):
+            run_gateway_test_transfer_roundtrip(self.gateway)
+        self.gateway.download_bytes.assert_not_called()
+
+    def test_rejects_readback_mismatch(self):
+        self.gateway.download_bytes.return_value = b"corrupted"
+        with self.assertRaisesRegex(GatewayError, "INTEGRITY_FAILED"):
+            run_gateway_test_transfer_roundtrip(self.gateway)
+
+    def test_rejects_unexpected_gateway_version_before_upload(self):
+        self.gateway.ping.return_value["version"] = "9.9.9"
+        with self.assertRaisesRegex(GatewayError, "PING_UNEXPECTED"):
+            run_gateway_test_transfer_roundtrip(self.gateway)
+        self.gateway.upload_bytes.assert_not_called()
 
 
 if __name__ == "__main__":
