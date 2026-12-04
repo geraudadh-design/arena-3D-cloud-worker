@@ -31,7 +31,7 @@ class MissionRunnerTests(unittest.TestCase):
             "state": "RUNNING",
         }
         self.gateway.inventory.return_value = {
-            "ok": True, "version": "1.2.1", "rootName": "ARENA_3D_STUDIO",
+            "ok": True, "version": "1.2.3", "rootFolder": "ARENA_3D_STUDIO",
             "entries": [
                 {"type": "folder", "name": "01_ASSETS"},
                 {"type": "file", "name": "character.blend"},
