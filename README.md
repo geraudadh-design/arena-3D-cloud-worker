@@ -12,7 +12,7 @@ The repository contains:
 - a separate `gateway_test_diagnostics` command that contacts only the pinned Apps Script TEST Web App;
 - Python unit tests and a Blender synthetic-scene smoke test.
 
-The `gateway_test_diagnostics` command is deliberately independent of the Command Center. It validates the TEST Gateway ping, legacy INBOX/OUTBOX listing, and a shallow metadata inventory. It does not download file contents, create files, upload files, modify folders, or contact the Command Center. The worker refuses to run this command unless `ARENA_GATEWAY_URL` exactly matches the pinned TEST deployment URL in `worker_cli.py`.
+The `gateway_test_diagnostics` command is deliberately independent of the Command Center. It validates the TEST Gateway ping, legacy INBOX/OUTBOX listing, and a shallow metadata inventory. It does not download file contents, create files, upload files, modify folders, or contact the Command Center. The worker refuses to run this command unless the dedicated TEST Gateway URL exactly matches the pinned TEST deployment URL in `worker_cli.py`. The workflow maps the TEST-only secrets into the worker's Gateway environment only for this diagnostic action; production secrets remain untouched.
 
 The `inventory_readonly` handler is a bounded metadata-only inventory of the configured ARENA Drive root. It does not download, edit, render, overwrite, or publish character files. Other mission actions are rejected rather than interpreted as executable instructions.
 
@@ -36,15 +36,17 @@ And this exact body:
 }
 ```
 
-The workflow requires these GitHub Actions Secrets for this command:
-- `ARENA_GATEWAY_URL` — must be the pinned TEST Web App URL; the worker rejects any other URL.
-- `ARENA_GATEWAY_TOKEN` — the TEST project's 128-character gateway token.
+The workflow requires these dedicated GitHub Actions Secrets for this command:
+- `ARENA_GATEWAY_TEST_URL` — the pinned TEST Web App URL; the worker rejects any other URL.
+- `ARENA_GATEWAY_TEST_TOKEN` — the TEST project's 128-character gateway token.
 
-The older `inventory_readonly` command additionally requires:
+The existing production secrets remain unchanged and are used only by the older `inventory_readonly` command:
+- `ARENA_GATEWAY_URL`
+- `ARENA_GATEWAY_TOKEN`
 - `ARENA_URL`
 - `ARENA_SECRET`
 
-Never put secret values in the repository, workflow source, issue body, or logs. Do not use production Gateway credentials for TEST diagnostics.
+Never put secret values in the repository, workflow source, issue body, or logs. The workflow selects TEST credentials only for `gateway_test_diagnostics`; it does not overwrite or reuse production credentials for that action.
 
 ## Security boundaries
 
