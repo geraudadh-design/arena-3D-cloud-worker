@@ -154,35 +154,45 @@ def run_gateway_test_diagnostics(gateway: DriveGatewayClient) -> dict:
 
 def run_gateway_test_transfer_roundtrip(gateway: DriveGatewayClient) -> dict:
     """Upload one harmless fixture to the pinned TEST Drive and verify read-back."""
-    ping = gateway.ping()
-    if (
-        ping.get("ok") is not True
-        or ping.get("service") != "ARENA_DRIVE_GATEWAY"
-        or ping.get("version") != "1.2.3"
-        or ping.get("status") != "ONLINE"
-    ):
-        raise GatewayError("TEST_GATEWAY_PING_UNEXPECTED")
+    stage = "PING"
+    try:
+        ping = gateway.ping()
+        if (
+            ping.get("ok") is not True
+            or ping.get("service") != "ARENA_DRIVE_GATEWAY"
+            or ping.get("version") != "1.2.3"
+            or ping.get("status") != "ONLINE"
+        ):
+            raise GatewayError("TEST_GATEWAY_PING_UNEXPECTED")
 
-    file_name = "ARENA_TEST_GATEWAY_ROUNDTRIP.txt"
-    content = (
-        b"ARENA TEST GATEWAY ROUNDTRIP\n"
-        b"Purpose: validate TEST-only upload and download integrity.\n"
-        b"This harmless fixture contains no personal or production data.\n"
-    )
-    import hashlib
+        file_name = "ARENA_TEST_GATEWAY_ROUNDTRIP.txt"
+        content = (
+            b"ARENA TEST GATEWAY ROUNDTRIP\\n"
+            b"Purpose: validate TEST-only upload and download integrity.\\n"
+            b"This harmless fixture contains no personal or production data.\\n"
+        )
+        import hashlib
 
-    expected_sha256 = hashlib.sha256(content).hexdigest()
-    uploaded = gateway.upload_bytes(file_name, content, "text/plain")
-    file_id = uploaded.get("fileId")
-    if not isinstance(file_id, str) or not file_id:
-        raise GatewayError("TEST_GATEWAY_UPLOAD_FILE_ID_INVALID")
-    if uploaded.get("fileSize") != len(content) or uploaded.get("sha256") != expected_sha256:
-        raise GatewayError("TEST_GATEWAY_UPLOAD_RECEIPT_INVALID")
+        expected_sha256 = hashlib.sha256(content).hexdigest()
+        stage = "UPLOAD"
+        uploaded = gateway.upload_bytes(file_name, content, "text/plain")
+        stage = "UPLOAD_RECEIPT"
+        file_id = uploaded.get("fileId")
+        if not isinstance(file_id, str) or not file_id:
+            raise GatewayError("TEST_GATEWAY_UPLOAD_FILE_ID_INVALID")
+        if uploaded.get("fileSize") != len(content) or uploaded.get("sha256") != expected_sha256:
+            raise GatewayError("TEST_GATEWAY_UPLOAD_RECEIPT_INVALID")
 
-    downloaded = gateway.download_bytes(file_id)
-    actual_sha256 = hashlib.sha256(downloaded).hexdigest()
-    if downloaded != content or actual_sha256 != expected_sha256:
-        raise GatewayError("TEST_GATEWAY_ROUNDTRIP_INTEGRITY_FAILED")
+        stage = "DOWNLOAD"
+        downloaded = gateway.download_bytes(file_id)
+        stage = "READBACK_INTEGRITY"
+        actual_sha256 = hashlib.sha256(downloaded).hexdigest()
+        if downloaded != content or actual_sha256 != expected_sha256:
+            raise GatewayError("TEST_GATEWAY_ROUNDTRIP_INTEGRITY_FAILED")
+    except Exception as exc:
+        # Report only the stage and exception class; never print response bodies,
+        # request URLs, credentials, or arbitrary exception text into Actions logs.
+        raise GatewayError(f"TEST_GATEWAY_ROUNDTRIP_FAILED_AT_{stage}_{type(exc).__name__}") from None
 
     return {
         "status": "COMPLETED",
@@ -242,11 +252,16 @@ def main() -> int:
             command_center = CommandCenterClient(WorkerConfig.from_env())
             gateway = DriveGatewayClient(GatewayConfig.from_env())
             result = MissionRunner(command_center, gateway).run_once()
-    except Exception:
+    except Exception as exc:
+        safe_error = str(exc)
+        if not safe_error.isascii() or len(safe_error) > 120:
+            safe_error = "UNCLASSIFIED"
         print(json.dumps({
             "status": "WORKER_ERROR",
             "error": "WORKER_EXECUTION_FAILED",
-        }))
+            "detail": safe_error,
+            "error_type": type(exc).__name__,
+        }, sort_keys=True))
         return 1
 
     print(json.dumps(result, sort_keys=True))
