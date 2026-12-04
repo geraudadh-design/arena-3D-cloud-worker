@@ -163,7 +163,7 @@ class DriveGatewayClient:
             raise GatewayError("Upload content must be non-empty bytes.")
         if len(content) > self.MAX_FILE_SIZE:
             raise GatewayError("Upload exceeds the Gateway 5 MiB limit.")
-        if not file_name or "/" in file_name or "\\\\" in file_name:
+        if not file_name or "/" in file_name or "\\" in file_name:
             raise GatewayError("Upload filename is invalid.")
 
         digest = hashlib.sha256(content).hexdigest()
