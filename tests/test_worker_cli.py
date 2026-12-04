@@ -155,9 +155,9 @@ class GatewayTestTransferRoundtripTests(unittest.TestCase):
     def setUp(self):
         self.gateway = Mock()
         self.content = (
-            b"ARENA TEST GATEWAY ROUNDTRIP\\n"
-            b"Purpose: validate TEST-only upload and download integrity.\\n"
-            b"This harmless fixture contains no personal or production data.\\n"
+            b"ARENA TEST GATEWAY ROUNDTRIP\n"
+            b"Purpose: validate TEST-only upload and download integrity.\n"
+            b"This harmless fixture contains no personal or production data.\n"
         )
         import hashlib
         self.digest = hashlib.sha256(self.content).hexdigest()
