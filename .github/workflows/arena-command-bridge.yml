@@ -94,10 +94,26 @@ jobs:
           ARENA_GATEWAY_TOKEN: ${{ secrets.ARENA_GATEWAY_TOKEN }}
           ARENA_MISSION_JSON: ${{ steps.claim.outputs.mission_json }}
         run: |
-          test -n "$ARENA_URL"
-          test -n "$ARENA_SECRET"
-          test -n "$ARENA_GATEWAY_URL"
-          test -n "$ARENA_GATEWAY_TOKEN"
+          python - <<'PY'
+          import json
+          import os
+          import sys
+
+          try:
+              mission = json.loads(os.environ.get("ARENA_MISSION_JSON", ""))
+          except (TypeError, json.JSONDecodeError):
+              print("MISSION_JSON_INVALID")
+              sys.exit(1)
+
+          action = mission.get("action") if isinstance(mission, dict) else None
+          required = ["ARENA_GATEWAY_URL", "ARENA_GATEWAY_TOKEN"]
+          if action == "inventory_readonly":
+              required += ["ARENA_URL", "ARENA_SECRET"]
+          missing = [name for name in required if not os.environ.get(name, "").strip()]
+          if missing:
+              print("MISSING_REQUIRED_GITHUB_SECRETS=" + ",".join(missing))
+              sys.exit(1)
+          PY
           python -m arena_worker.worker_cli
 
       - name: Finalize mission issue
