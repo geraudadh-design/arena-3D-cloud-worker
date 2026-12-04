@@ -184,6 +184,24 @@ class DriveGatewayClient:
                 idempotencyKey=idempotency_key,
                 **metadata,
             )
+            if started.get("status") == "UPLOAD_COMPLETED":
+                file_id = started.get("fileId")
+                if (
+                    not isinstance(file_id, str) or not file_id
+                    or started.get("fileSize") != len(content)
+                    or started.get("sha256") != digest
+                ):
+                    raise GatewayError("Gateway completed upload receipt is invalid.")
+                return {
+                    "completedReceipt": {
+                        "fileId": file_id,
+                        "fileName": started.get("fileName", file_name),
+                        "fileSize": len(content),
+                        "sha256": digest,
+                    }
+                }
+            if started.get("status") not in (None, "UPLOAD_STARTED"):
+                raise GatewayError("Gateway upload start status is invalid.")
             session_id = started.get("sessionId")
             chunk_size = started.get("chunkSize", self.CHUNK_SIZE)
             total_chunks = started.get("totalChunks")
@@ -244,6 +262,13 @@ class DriveGatewayClient:
             if state.get("finalizationStarted") is not False:
                 raise GatewayError("Upload resume finalization flag is invalid.")
             started = request_start(idempotency_key)
+            if "completedReceipt" in started:
+                receipt = started["completedReceipt"]
+                state["startPending"] = False
+                state["completed"] = True
+                state["fileId"] = receipt["fileId"]
+                checkpoint_callback(dict(state))
+                return receipt
             state.update(started)
             state["startPending"] = False
             checkpoint_callback(dict(state))
