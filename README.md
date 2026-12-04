@@ -4,34 +4,56 @@ Secure foundation for the remote CPU worker used by ARENA 3D STUDIO.
 
 ## Current status
 
-The repository now contains:
+The repository contains:
 - environment-based configuration validation;
 - authenticated clients for Command Center V2.3.1 and Drive Gateway V1;
 - a single-lease mission runner;
-- a first read-only handler for `inventory_readonly`, limited to checking the Gateway V1 listing response;
+- a bounded metadata-only `inventory_readonly` handler;
+- a separate `gateway_test_diagnostics` command that contacts only the pinned Apps Script TEST Web App;
 - Python unit tests and a Blender synthetic-scene smoke test.
 
-The first handler is **not** a full inventory of character assets. It does not download, edit, render, overwrite, or publish any character file. Other mission actions are not implemented yet and are rejected rather than interpreted as executable instructions.
+The `gateway_test_diagnostics` command is deliberately independent of the Command Center. It validates the TEST Gateway ping, legacy INBOX/OUTBOX listing, and a shallow metadata inventory. It does not download file contents, create files, upload files, modify folders, or contact the Command Center. The worker refuses to run this command unless `ARENA_GATEWAY_URL` exactly matches the pinned TEST deployment URL in `worker_cli.py`.
 
-## Manual execution
+The `inventory_readonly` handler is a bounded metadata-only inventory of the configured ARENA Drive root. It does not download, edit, render, overwrite, or publish character files. Other mission actions are rejected rather than interpreted as executable instructions.
 
-The workflow **ARENA Worker — One Read-Only Mission** is manual-only (`workflow_dispatch`). It claims at most one mission. Run it only when the next PENDING mission is known to be `inventory_readonly`. If the queue is empty, it exits without processing a mission.
+## Command bridge
 
-The workflow requires these GitHub Actions Secrets:
+The workflow **ARENA Command Bridge — Scheduled Read-Only Poller** checks for one authorized GitHub issue titled `[ARENA-MISSION]`. It is triggered by issue creation/reopening and by a five-minute schedule. Only issues created by the repository owner are eligible. The worker validates a strict JSON schema; issue text is never evaluated as code.
+
+To request the TEST Gateway diagnostics, create an issue with this exact title:
+
+```text
+[ARENA-MISSION]
+```
+
+And this exact body:
+
+```json
+{
+  "action": "gateway_test_diagnostics",
+  "authorization": "READ_ONLY",
+  "target": "TEST"
+}
+```
+
+The workflow requires these GitHub Actions Secrets for this command:
+- `ARENA_GATEWAY_URL` — must be the pinned TEST Web App URL; the worker rejects any other URL.
+- `ARENA_GATEWAY_TOKEN` — the TEST project's 128-character gateway token.
+
+The older `inventory_readonly` command additionally requires:
 - `ARENA_URL`
 - `ARENA_SECRET`
-- `ARENA_GATEWAY_URL`
-- `ARENA_GATEWAY_TOKEN`
 
-Never put their values in the repository, workflow source, mission payload, or logs.
+Never put secret values in the repository, workflow source, issue body, or logs. Do not use production Gateway credentials for TEST diagnostics.
 
 ## Security boundaries
 
+- The TEST diagnostics command is pinned to the TEST Apps Script deployment.
 - Google Drive remains the private source of truth.
-- Inputs are read-only; existing source files are never overwritten.
-- The public repository contains no user assets, private URLs, Drive IDs, or credentials.
+- Diagnostic inputs are read-only; existing source files are never overwritten.
+- The public repository contains no user assets, authentication tokens, or Drive file contents.
 - The worker does not publish or externally deliver anything.
-- Final production approval remains with the user.
+- Production access and any write operation remain disabled until separately reviewed and explicitly approved.
 
 ## Local checks
 
@@ -43,9 +65,9 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 
 ## Remaining engineering gates
 
-1. Extend read-only handlers to validate actual character asset metadata.
+1. Verify the TEST-only Gateway diagnostics through the scheduled command bridge.
 2. Confirm the real Gateway V1 folder listing and permitted file-read contract.
-3. Implement verified file downloads and SHA-256 checks for approved source assets.
+3. Implement verified file downloads and SHA-256 checks for explicitly approved TEST assets.
 4. Add Blender character diagnostics on temporary copies.
 5. Test one complete synthetic mission and Drive round-trip before any real character file is processed.
 6. Enable controlled production only after explicit review.
