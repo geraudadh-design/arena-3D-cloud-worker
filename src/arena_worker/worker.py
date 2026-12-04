@@ -51,7 +51,10 @@ class MissionRunner:
             return result
 
         try:
-            inventory = self.gateway.inventory(max_depth=8, max_items=1000)
+            max_depth = mission.get("max_depth", 8)
+            if type(max_depth) is not int or not 0 <= max_depth <= 8:
+                raise GatewayError("Mission inventory depth is invalid.")
+            inventory = self.gateway.inventory(max_depth=max_depth, max_items=1000)
             if not isinstance(inventory, dict):
                 raise GatewayError("Gateway inventory response is invalid.")
             entries = inventory.get("entries")
