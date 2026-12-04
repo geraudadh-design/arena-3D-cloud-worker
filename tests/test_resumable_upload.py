@@ -120,5 +120,55 @@ class ResumableUploadTests(unittest.TestCase):
         self.client._post.assert_not_called()
 
 
+    def test_completed_checkpoint_returns_receipt_without_network(self):
+        checkpoint = {
+            "version": 1,
+            "sessionId": "session-complete",
+            "fileName": "done.bin",
+            "fileSize": len(self.content),
+            "mimeType": "application/octet-stream",
+            "sha256": self.digest,
+            "chunkSize": 64,
+            "totalChunks": 1,
+            "nextChunkIndex": 1,
+            "finalizationStarted": True,
+            "completed": True,
+            "fileId": "drive-file-complete",
+        }
+        self.client._post = Mock()
+        result = self.client.upload_bytes_resumable(
+            "done.bin",
+            self.content,
+            checkpoint_callback=lambda state: None,
+            resume_state=checkpoint,
+        )
+        self.assertEqual(result["fileId"], "drive-file-complete")
+        self.assertEqual(result["sha256"], self.digest)
+        self.client._post.assert_not_called()
+
+    def test_rejects_boolean_chunk_size_in_checkpoint(self):
+        checkpoint = {
+            "version": 1,
+            "sessionId": "session-bool",
+            "fileName": "bool.bin",
+            "fileSize": len(self.content),
+            "mimeType": "application/octet-stream",
+            "sha256": self.digest,
+            "chunkSize": True,
+            "totalChunks": 26,
+            "nextChunkIndex": 0,
+            "finalizationStarted": False,
+        }
+        self.client._post = Mock()
+        with self.assertRaisesRegex(GatewayError, "chunk size is invalid"):
+            self.client.upload_bytes_resumable(
+                "bool.bin",
+                self.content,
+                checkpoint_callback=lambda state: None,
+                resume_state=checkpoint,
+            )
+        self.client._post.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
