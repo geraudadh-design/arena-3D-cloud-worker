@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 from arena_worker.worker import MissionRunner
 from arena_worker.gateway import GatewayError
+from arena_worker.worker_cli import build_mission_request
 
 
 def lease(action="inventory_readonly"):
@@ -16,6 +17,7 @@ def lease(action="inventory_readonly"):
             "mission_id": "MISSION_TEST_001",
             "authorization": "READ_ONLY",
             "action": action,
+            "max_depth": 8,
         },
     }
 
@@ -57,6 +59,13 @@ class MissionRunnerTests(unittest.TestCase):
         self.assertFalse(result["evidence"]["truncated"])
         self.assertEqual(result["evidence"]["entries"], self.gateway.inventory.return_value["entries"])
 
+    def test_inventory_depth_can_be_restricted_to_root_children(self):
+        custom_lease = lease()
+        custom_lease["mission"]["max_depth"] = 1
+        self.cc.claim_next.return_value = custom_lease
+        self.runner.run_once()
+        self.gateway.inventory.assert_called_once_with(max_depth=1, max_items=1000)
+
     def test_unsupported_action_is_never_executed(self):
         self.cc.claim_next.return_value = lease("test_character")
         result = self.runner.run_once()
@@ -82,6 +91,23 @@ class MissionRunnerTests(unittest.TestCase):
         self.assertEqual(result["status"], "FAILED")
         self.assertEqual(result["error_code"], "GATEWAY_LIST_OPERATION_FAILED")
         self.cc.complete.assert_called_once()
+
+
+class MissionRequestTests(unittest.TestCase):
+    def test_default_depth_is_eight(self):
+        mission = build_mission_request('{"action":"inventory_readonly","authorization":"READ_ONLY"}')
+        self.assertEqual(mission["max_depth"], 8)
+
+    def test_accepts_restricted_depth(self):
+        mission = build_mission_request('{"action":"inventory_readonly","authorization":"READ_ONLY","max_depth":1}')
+        self.assertEqual(mission["max_depth"], 1)
+
+    def test_rejects_invalid_depth_and_boolean(self):
+        for value in (-1, 9, True, "1"):
+            with self.subTest(value=value):
+                raw = json.dumps({"action":"inventory_readonly","authorization":"READ_ONLY","max_depth":value})
+                with self.assertRaises(ValueError):
+                    build_mission_request(raw)
 
 
 if __name__ == "__main__":
