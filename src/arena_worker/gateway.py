@@ -163,8 +163,10 @@ class DriveGatewayClient:
             raise GatewayError("Upload content must be non-empty bytes.")
         if len(content) > self.MAX_FILE_SIZE:
             raise GatewayError("Upload exceeds the Gateway 5 MiB limit.")
-        if not file_name or "/" in file_name or "\\" in file_name:
+        if not isinstance(file_name, str) or not file_name.strip() or "/" in file_name or "\\" in file_name:
             raise GatewayError("Upload filename is invalid.")
+        if not isinstance(mime_type, str) or not mime_type.strip():
+            raise GatewayError("Upload MIME type is invalid.")
 
         digest = hashlib.sha256(content).hexdigest()
         expected_chunks_for = lambda size: (len(content) + size - 1) // size
@@ -182,9 +184,9 @@ class DriveGatewayClient:
             total_chunks = started.get("totalChunks")
             if not isinstance(session_id, str) or not session_id:
                 raise GatewayError("Gateway upload session response is invalid.")
-            if not isinstance(chunk_size, int) or chunk_size <= 0:
+            if type(chunk_size) is not int or chunk_size <= 0:
                 raise GatewayError("Gateway upload chunk size is invalid.")
-            if total_chunks != expected_chunks_for(chunk_size):
+            if type(total_chunks) is not int or total_chunks != expected_chunks_for(chunk_size):
                 raise GatewayError("Gateway upload chunk count is inconsistent.")
             state = {
                 "version": 1,
@@ -212,15 +214,22 @@ class DriveGatewayClient:
             }
             if any(state.get(key) != value for key, value in expected.items()):
                 raise GatewayError("Upload resume checkpoint does not match this payload.")
+            if state.get("completed") is True:
+                file_id = state.get("fileId")
+                if not isinstance(file_id, str) or not file_id:
+                    raise GatewayError("Completed upload checkpoint has no valid file ID.")
+                return {"fileId": file_id, "fileSize": len(content), "sha256": digest}
+            if "completed" in state and state.get("completed") is not False:
+                raise GatewayError("Upload resume completion flag is invalid.")
             session_id = state.get("sessionId")
             chunk_size = state.get("chunkSize")
             total_chunks = state.get("totalChunks")
             next_index = state.get("nextChunkIndex")
             if not isinstance(session_id, str) or not session_id:
                 raise GatewayError("Upload resume session ID is invalid.")
-            if not isinstance(chunk_size, int) or chunk_size <= 0:
+            if type(chunk_size) is not int or chunk_size <= 0:
                 raise GatewayError("Upload resume chunk size is invalid.")
-            if total_chunks != expected_chunks_for(chunk_size):
+            if type(total_chunks) is not int or total_chunks != expected_chunks_for(chunk_size):
                 raise GatewayError("Upload resume chunk count is invalid.")
             if type(next_index) is not int or not 0 <= next_index <= total_chunks:
                 raise GatewayError("Upload resume position is invalid.")
