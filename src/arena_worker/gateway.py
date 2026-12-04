@@ -270,7 +270,13 @@ class DriveGatewayClient:
 
         chunk_size = state["chunkSize"]
         total_chunks = state["totalChunks"]
-        next_index = state["nextChunkIndex"]
+        next_index = state.get("nextChunkIndex")
+        if type(next_index) is not int or not 0 <= next_index <= total_chunks:
+            raise GatewayError("Upload resume position is invalid.")
+        if state.get("finalizationStarted") is not False:
+            raise GatewayError("Upload resume finalization flag is invalid.")
+        if state.get("startPending") not in (None, False):
+            raise GatewayError("Upload resume start flag is invalid.")
 
         for index in range(next_index, total_chunks):
             part = content[index * chunk_size:(index + 1) * chunk_size]
