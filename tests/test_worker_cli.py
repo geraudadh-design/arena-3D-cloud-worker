@@ -185,18 +185,18 @@ class GatewayTestTransferRoundtripTests(unittest.TestCase):
 
     def test_rejects_bad_upload_receipt_without_downloading(self):
         self.gateway.upload_bytes.return_value["sha256"] = "0" * 64
-        with self.assertRaisesRegex(GatewayError, "UPLOAD_RECEIPT_INVALID"):
+        with self.assertRaisesRegex(GatewayError, "FAILED_AT_UPLOAD_RECEIPT_GatewayError"):
             run_gateway_test_transfer_roundtrip(self.gateway)
         self.gateway.download_bytes.assert_not_called()
 
     def test_rejects_readback_mismatch(self):
         self.gateway.download_bytes.return_value = b"corrupted"
-        with self.assertRaisesRegex(GatewayError, "INTEGRITY_FAILED"):
+        with self.assertRaisesRegex(GatewayError, "FAILED_AT_READBACK_INTEGRITY_GatewayError"):
             run_gateway_test_transfer_roundtrip(self.gateway)
 
     def test_rejects_unexpected_gateway_version_before_upload(self):
         self.gateway.ping.return_value["version"] = "9.9.9"
-        with self.assertRaisesRegex(GatewayError, "PING_UNEXPECTED"):
+        with self.assertRaisesRegex(GatewayError, "FAILED_AT_PING_GatewayError"):
             run_gateway_test_transfer_roundtrip(self.gateway)
         self.gateway.upload_bytes.assert_not_called()
 
