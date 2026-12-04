@@ -19,8 +19,11 @@ def build_mission_request(raw: str) -> dict:
     except (TypeError, json.JSONDecodeError):
         raise ValueError("MISSION_JSON_INVALID") from None
 
-    if not isinstance(payload, dict) or set(payload) != {"action", "authorization"}:
+    if not isinstance(payload, dict) or set(payload) not in ({"action", "authorization"}, {"action", "authorization", "max_depth"}):
         raise ValueError("MISSION_SCHEMA_INVALID")
+    max_depth = payload.get("max_depth", 8)
+    if type(max_depth) is not int or not 0 <= max_depth <= 8:
+        raise ValueError("MISSION_DEPTH_INVALID")
     if payload.get("action") != "inventory_readonly":
         raise ValueError("MISSION_ACTION_NOT_ENABLED")
     if payload.get("authorization") != "READ_ONLY":
@@ -31,6 +34,7 @@ def build_mission_request(raw: str) -> dict:
         "mission_id": mission_id,
         "action": "inventory_readonly",
         "authorization": "READ_ONLY",
+        "max_depth": max_depth,
     }
 
 
