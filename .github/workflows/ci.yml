@@ -2,7 +2,7 @@ name: ARENA Worker CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/arena-command-bridge]
   workflow_dispatch:
 
 permissions:
