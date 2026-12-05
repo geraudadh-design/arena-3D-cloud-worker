@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 from arena_worker.library_blender_acceptance import validate_blender_inspection_acceptance
 from arena_worker.library_blender_attestation import create_blender_inspection_attestation
 from arena_worker.library_lifecycle_eligibility import evaluate_library_lifecycle_readiness
+from arena_worker.library_registry import LibraryRegistry
 from arena_worker.library_validation_dispatch import validate_library_resource
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +61,9 @@ class LifecycleReadinessTests(unittest.TestCase):
         self.manifest["compatibility"] = [
             {"application": "Blender", "version_range": "5.0.x"}
         ]
+        self.registry = LibraryRegistry(root / "registry.sqlite")
+        identity = self.registry.allocate("material", self.manifest["name"])
+        self.manifest["id"] = identity.resource_id
         self.report_path.write_text(json.dumps(report_for(self.source)), encoding="utf-8")
         self._create_attestation()
 
@@ -89,7 +94,7 @@ class LifecycleReadinessTests(unittest.TestCase):
         resource = validate_library_resource(self.manifest, self.asset_path, SCHEMA)
         acceptance = self._acceptance()
         result = evaluate_library_lifecycle_readiness(
-            self.manifest, resource, inspection_acceptance=acceptance
+            self.manifest, resource, registry=self.registry, inspection_acceptance=acceptance
         )
         self.assertEqual(result.result, "ready")
         self.assertTrue(result.eligible)
@@ -108,14 +113,15 @@ class LifecycleReadinessTests(unittest.TestCase):
         self.manifest["status"] = "quarantined"
         resource = validate_library_resource(self.manifest, self.asset_path, SCHEMA)
         result = evaluate_library_lifecycle_readiness(
-            self.manifest, resource, inspection_acceptance=self._acceptance()
+            self.manifest, resource, registry=self.registry, inspection_acceptance=self._acceptance()
         )
         self.assertFalse(result.eligible)
         self.assertIn("draft_status", result.errors)
 
     def test_rig_without_armature_is_not_ready(self):
         self.manifest["domain"] = "rig"
-        self.manifest["id"] = "RIG-000042"
+        identity = self.registry.allocate("rig", self.manifest["name"])
+        self.manifest["id"] = identity.resource_id
         resource = validate_library_resource(self.manifest, self.asset_path, SCHEMA)
         acceptance = self._acceptance()
         self.assertEqual(acceptance.status, "STRUCTURE_INSPECTED")
@@ -125,12 +131,37 @@ class LifecycleReadinessTests(unittest.TestCase):
         self.assertFalse(result.eligible)
         self.assertIn("domain_structure", result.errors)
 
+    def test_missing_registry_entry_is_blocked(self):
+        resource = validate_library_resource(self.manifest, self.asset_path, SCHEMA)
+        empty_registry = LibraryRegistry(Path(self.temp.name) / "empty.sqlite")
+        result = evaluate_library_lifecycle_readiness(
+            self.manifest, resource, registry=empty_registry,
+            inspection_acceptance=self._acceptance(),
+        )
+        self.assertFalse(result.eligible)
+        self.assertIn("registry_identity", result.errors)
+
+    def test_registry_status_mismatch_is_blocked(self):
+        resource = validate_library_resource(self.manifest, self.asset_path, SCHEMA)
+        with sqlite3.connect(self.registry.database_path) as connection:
+            connection.execute(
+                "UPDATE library_resources SET status = 'quarantined' WHERE resource_id = ?",
+                (self.manifest["id"],),
+            )
+        result = evaluate_library_lifecycle_readiness(
+            self.manifest, resource, registry=self.registry,
+            inspection_acceptance=self._acceptance(),
+        )
+        self.assertFalse(result.eligible)
+        self.assertIn("registry_status", result.errors)
+        self.assertIn("registry_draft", result.errors)
+
     def test_mismatched_resource_identity_is_blocked(self):
         resource = validate_library_resource(self.manifest, self.asset_path, SCHEMA)
         other_manifest = copy.deepcopy(self.manifest)
         other_manifest["id"] = "MAT-000043"
         result = evaluate_library_lifecycle_readiness(
-            other_manifest, resource, inspection_acceptance=self._acceptance()
+            other_manifest, resource, registry=self.registry, inspection_acceptance=self._acceptance()
         )
         self.assertFalse(result.eligible)
         self.assertIn("resource_identity", result.errors)
