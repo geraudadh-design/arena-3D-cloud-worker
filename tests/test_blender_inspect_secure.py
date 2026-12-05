@@ -49,7 +49,6 @@ class BlenderInspectorSecureTests(unittest.TestCase):
         input_path.write_bytes(payload)
         MODULE.INPUT_PATH = input_path
         MODULE.OUTPUT_PATH = output_path
-        MODULE.FIXED_ARGUMENTS = {str(input_path), str(output_path)}
         return input_path, output_path
 
     def test_main_opens_project_without_running_embedded_scripts(self):
@@ -70,7 +69,7 @@ class BlenderInspectorSecureTests(unittest.TestCase):
             wm=SimpleNamespace(open_mainfile=open_mainfile)
         )
         with mock.patch.dict(sys.modules, {"bpy": fake_bpy}):
-            with mock.patch.object(sys, "argv", ["blender", str(input_path), str(output_path)]):
+            with mock.patch.object(sys, "argv", ["blender", "--", str(input_path), str(output_path)]):
                 result = MODULE.main()
 
         self.assertEqual(result, 0)
@@ -107,6 +106,27 @@ class BlenderInspectorSecureTests(unittest.TestCase):
         MODULE.INPUT_PATH = link
         with self.assertRaisesRegex(ValueError, "SYMLINK"):
             MODULE._parse_paths([str(link), str(output_path)])
+
+    def test_main_rejects_extra_arguments_after_separator(self):
+        input_path, output_path = self._parse_with_temporary_paths()
+        with mock.patch.object(
+            sys, "argv", ["blender", "--", str(input_path), str(output_path), "--unexpected"]
+        ):
+            self.assertEqual(MODULE.main(), 17)
+        self.assertFalse(output_path.exists())
+
+    def test_main_rejects_missing_argument_separator(self):
+        input_path, output_path = self._parse_with_temporary_paths()
+        with mock.patch.object(sys, "argv", ["blender", str(input_path), str(output_path)]):
+            self.assertEqual(MODULE.main(), 17)
+        self.assertFalse(output_path.exists())
+
+    def test_parser_rejects_oversized_input(self):
+        input_path, output_path = self._parse_with_temporary_paths()
+        with input_path.open("wb") as stream:
+            stream.truncate(MODULE.MAX_INPUT_BYTES + 1)
+        with self.assertRaisesRegex(ValueError, "INPUT_TOO_LARGE"):
+            MODULE._parse_paths([str(input_path), str(output_path)])
 
     def test_collection_iteration_is_bounded(self):
         many = [item(f"Obj-{n:05d}", type="MESH") for n in range(MODULE.MAX_ITEMS_PER_GROUP + 1)]
