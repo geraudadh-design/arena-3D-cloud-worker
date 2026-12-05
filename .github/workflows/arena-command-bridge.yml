@@ -108,7 +108,7 @@ jobs:
               sys.exit(1)
 
           action = mission.get("action") if isinstance(mission, dict) else None
-          if action in ("gateway_test_diagnostics", "gateway_test_transfer_roundtrip"):
+          if action in ("gateway_test_diagnostics", "gateway_test_fixture_readback", "gateway_test_transfer_roundtrip"):
               required = ["ARENA_GATEWAY_TEST_URL", "ARENA_GATEWAY_TEST_TOKEN"]
           elif action == "inventory_readonly":
               required = ["ARENA_GATEWAY_URL", "ARENA_GATEWAY_TOKEN", "ARENA_URL", "ARENA_SECRET"]
@@ -127,7 +127,7 @@ jobs:
 
           # Export TEST credentials in this same shell process only for the
           # TEST diagnostics action. Production secrets remain untouched.
-          if [ "$ACTION" = "gateway_test_diagnostics" ] || [ "$ACTION" = "gateway_test_transfer_roundtrip" ]; then
+          if [ "$ACTION" = "gateway_test_diagnostics" ] || [ "$ACTION" = "gateway_test_fixture_readback" ] || [ "$ACTION" = "gateway_test_transfer_roundtrip" ]; then
             export ARENA_GATEWAY_URL="$ARENA_GATEWAY_TEST_URL"
             export ARENA_GATEWAY_TOKEN="$ARENA_GATEWAY_TEST_TOKEN"
           fi
