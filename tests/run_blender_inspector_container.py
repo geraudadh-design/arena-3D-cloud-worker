@@ -15,9 +15,6 @@ from arena_worker.library_blender_attestation import (
 from arena_worker.library_blender_container_secure_v2 import build_secure_blender_command
 from arena_worker.library_blender_evidence import validate_blender_inspection_evidence
 
-INSPECTOR_VERSION = "1.0.0"
-
-
 def required(name: str) -> str:
     value = os.environ.get(name)
     if not value:
@@ -29,6 +26,7 @@ input_path = Path(required("ARENA_INSPECTOR_INPUT_PATH"))
 expected_sha256 = required("ARENA_INSPECTOR_INPUT_SHA256")
 output_directory = Path(required("ARENA_INSPECTOR_OUTPUT_DIR"))
 image_ref = required("ARENA_INSPECTOR_IMAGE_ID")
+inspector_version = required("ARENA_INSPECTOR_VERSION")
 run_id = required("GITHUB_RUN_ID") + ":" + required("GITHUB_RUN_ATTEMPT")
 uid = int(required("ARENA_INSPECTOR_UID"))
 gid = int(required("ARENA_INSPECTOR_GID"))
@@ -117,7 +115,7 @@ attestation_bytes = create_blender_inspection_attestation(
     report_path,
     input_path,
     image_digest=image_ref,
-    inspector_version=INSPECTOR_VERSION,
+    inspector_version=inspector_version,
     run_id=run_id,
     signing_key=ephemeral_signing_key,
 )
@@ -129,7 +127,7 @@ attestation = validate_blender_inspection_attestation(
     report_path,
     input_path,
     image_digest=image_ref,
-    inspector_version=INSPECTOR_VERSION,
+    inspector_version=inspector_version,
     run_id=run_id,
     signing_key=ephemeral_signing_key,
 )
