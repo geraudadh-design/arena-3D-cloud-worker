@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,7 @@ MAX_REPORT_ITEMS = 5000
 MAX_REPORT_NAME_LENGTH = 256
 
 _TOP_LEVEL_KEYS = {
-    "report_schema", "blender_version", "counts", "scene_names",
+    "report_schema", "source", "blender_version", "counts", "scene_names",
     "collection_names", "object_names", "object_type_counts",
     "material_names", "armatures", "truncated",
 }
@@ -77,6 +78,14 @@ def _validate_report(data: Any) -> list[str]:
         errors.append("top_level_fields_invalid")
     if data.get("report_schema") != "arena.blender-inspection.v1":
         errors.append("report_schema_invalid")
+    source = data.get("source")
+    if not isinstance(source, dict) or set(source) != {"size_bytes", "sha256"}:
+        errors.append("source_fields_invalid")
+    else:
+        if not _is_count(source.get("size_bytes")) or source["size_bytes"] < 12:
+            errors.append("source_size_invalid")
+        if not isinstance(source.get("sha256"), str) or re.fullmatch(r"[a-f0-9]{64}", source["sha256"]) is None:
+            errors.append("source_sha256_invalid")
     version = data.get("blender_version")
     if not isinstance(version, str) or not 1 <= len(version) <= MAX_REPORT_NAME_LENGTH:
         errors.append("blender_version_invalid")
