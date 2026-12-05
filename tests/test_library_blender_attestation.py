@@ -149,6 +149,17 @@ class BlenderAttestationTests(unittest.TestCase):
         )
         self.assertIn("file_invalid", result.errors)
 
+    def test_rejects_report_claiming_different_source_bytes(self):
+        report = valid_report(self.source)
+        report["source"]["sha256"] = "f" * 64
+        self.report_path.write_text(json.dumps(report), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "report_source_identity_mismatch"):
+            create_blender_inspection_attestation(
+                self.report_path, self.source_path,
+                image_digest=IMAGE, inspector_version=INSPECTOR,
+                run_id=RUN_ID, signing_key=KEY,
+            )
+
     def test_rejects_short_signing_key(self):
         with self.assertRaises(ValueError):
             create_blender_inspection_attestation(
