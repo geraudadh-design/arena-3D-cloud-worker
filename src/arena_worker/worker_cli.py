@@ -244,7 +244,7 @@ def run_gateway_test_fixture_readback(gateway: DriveGatewayClient) -> dict:
             raise GatewayError("TEST_GATEWAY_FIXTURE_CONTENT_MISMATCH")
     except Exception as exc:
         raise GatewayError(
-            f"TEST_GATEWAY_FIXTURE_READBACK_FAILED_AT_{stage}_{type(exc).__name__}"
+            f"TEST_GATEWAY_FIXTURE_READBACK_FAILED_AT_{stage}_{type(exc).__name__.upper()}"
         ) from None
 
     return {
@@ -311,7 +311,7 @@ def run_gateway_test_transfer_roundtrip(gateway: DriveGatewayClient) -> dict:
     except Exception as exc:
         # Report only the stage and exception class; never print response bodies,
         # request URLs, credentials, or arbitrary exception text into Actions logs.
-        raise GatewayError(f"TEST_GATEWAY_ROUNDTRIP_FAILED_AT_{stage}_{type(exc).__name__}") from None
+        raise GatewayError(f"TEST_GATEWAY_ROUNDTRIP_FAILED_AT_{stage}_{type(exc).__name__.upper()}") from None
 
     return {
         "status": "COMPLETED",
