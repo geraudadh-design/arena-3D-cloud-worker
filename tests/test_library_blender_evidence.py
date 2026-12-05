@@ -1,4 +1,5 @@
 """Tests for Blender report evidence and compatibility matching."""
+import hashlib
 import json
 import tempfile
 import unittest
