@@ -82,6 +82,13 @@ if result.returncode != 0:
     print((result.stdout + "\n" + result.stderr)[-4000:])
     raise SystemExit("Isolated synthetic Blender inspection failed.")
 
+# The container writes as UID 10001. Once it has exited, return ownership of
+# this dedicated temporary output directory to the host-side CI user.
+subprocess.run(
+    ["sudo", "chown", f"{os.getuid()}:{os.getgid()}", str(output_directory)],
+    check=True,
+)
+
 report_path = output_directory / "report.json"
 if not report_path.is_file() or report_path.is_symlink():
     raise SystemExit("Inspector did not create the expected report.")
