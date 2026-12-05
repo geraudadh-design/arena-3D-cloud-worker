@@ -83,7 +83,7 @@ At minimum, binary validation checks file presence, byte size, SHA-256, and meta
 
 ## 9. Catalogue and indexing
 
-The catalogue is a derived index of metadata. It is rebuildable from authoritative manifests and must not become the only copy of asset metadata. Search should support ID, name, domain, tags, status, format, compatibility, and dependency references.
+The catalogue is a derived index of metadata. It is rebuildable from authoritative manifests and must not become the only copy of asset metadata. Search should support ID, name, domain, tags, status, format, compatibility, and dependency references. The initial SQLite-backed catalogue search supports exact ID, case-insensitive name substring, domain, status, and a bounded result limit. It is read-only and searches registry metadata only; it does not resolve or download binary assets. Tags, format, compatibility, and dependency search become available when those manifest fields are indexed.
 
 ## 10. Safety rules
 
@@ -100,7 +100,7 @@ The catalogue is a derived index of metadata. It is rebuildable from authoritati
 
 1. Publish and test this metadata schema.
 2. Add an ID allocator that checks collisions and never reuses IDs.
-3. Add a manifest/catalogue reader and validator.
+3. Add read-only registry catalogue search; extend it with a manifest/catalogue reader and validator as metadata manifests become available.
 4. Add read-only Drive metadata resolution behind the existing TEST gateway boundary.
 5. Add domain-specific validation, beginning with generic assets and Blender resources.
 6. Add controlled staging writes only after explicit approval and a separate security review.
