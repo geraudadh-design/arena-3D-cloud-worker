@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .library_blender_limits import MAX_BLEND_INPUT_BYTES
 from .library_blender_report import (
     MAX_BLENDER_REPORT_BYTES,
     _DuplicateKeyError,
@@ -125,7 +126,7 @@ def create_blender_inspection_attestation(
     report_validation = validate_blender_inspection_report(report_path)
     if not report_validation.eligible:
         raise ValueError("report_invalid")
-    source_size, source_sha256 = _file_identity(source_path, limit=2**63 - 1)
+    source_size, source_sha256 = _file_identity(source_path, limit=MAX_BLEND_INPUT_BYTES)
     embedded_source = _report_source_identity(report_path)
     if embedded_source != {"size_bytes": source_size, "sha256": source_sha256}:
         raise ValueError("report_source_identity_mismatch")
@@ -217,7 +218,7 @@ def validate_blender_inspection_attestation(
         inspector = {}
 
     try:
-        source_size, source_sha256 = _file_identity(source_path, limit=2**63 - 1)
+        source_size, source_sha256 = _file_identity(source_path, limit=MAX_BLEND_INPUT_BYTES)
         report_validation = validate_blender_inspection_report(report_path)
         report_size, report_sha256 = _file_identity(
             report_path, limit=MAX_BLENDER_REPORT_BYTES
