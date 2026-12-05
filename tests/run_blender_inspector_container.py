@@ -15,7 +15,10 @@ from arena_worker.library_blender_attestation import (
     create_blender_inspection_attestation,
     validate_blender_inspection_attestation,
 )
-from arena_worker.library_blender_container_secure_v2 import build_secure_blender_command
+from arena_worker.library_blender_container_secure_v2 import (
+    build_secure_blender_command,
+    validate_secure_blender_command_argv,
+)
 from arena_worker.library_blender_evidence import validate_blender_inspection_evidence
 from arena_worker.library_lifecycle_eligibility import evaluate_library_lifecycle_readiness
 from arena_worker.library_registry import LibraryRegistry
@@ -64,6 +67,13 @@ argv = list(build_secure_blender_command(
     uid=uid,
     gid=gid,
 ))
+command_profile_sha256 = validate_secure_blender_command_argv(
+    argv,
+    input_path=input_path,
+    output_directory=output_directory,
+    image_ref=image_ref,
+)
+print("ARENA_CONTAINER_COMMAND_PROFILE_SHA256=" + command_profile_sha256)
 
 image_index = argv.index(image_ref)
 probe = argv[: image_index + 1]
