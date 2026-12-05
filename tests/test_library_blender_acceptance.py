@@ -98,6 +98,7 @@ class BlenderInspectionAcceptanceTests(unittest.TestCase):
 
     def test_rig_without_armature_is_inspected_but_not_domain_valid(self):
         self.manifest["domain"] = "rig"
+        self.manifest["id"] = "RIG-000042"
         result = self.validate()
         self.assertEqual(result.status, "STRUCTURE_INSPECTED")
         self.assertTrue(result.accepted)
