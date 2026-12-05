@@ -110,6 +110,20 @@ class LifecycleTransitionTests(unittest.TestCase):
             )
         self.assertEqual(self.registry.get(self.manifest["id"]).status, "draft")
 
+    def test_crash_before_manifest_replace_recovers_from_old_hash(self):
+        with patch(
+            "arena_worker.library_lifecycle_transition._atomic_replace_manifest",
+            side_effect=RuntimeError("simulated pre-replace crash"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "pre-replace crash"):
+                self.promote()
+        self.assertEqual(load_manifest(self.manifest_path, SCHEMA_PATH)["status"], "draft")
+        self.assertEqual(self.registry.get(self.manifest["id"]).status, "draft")
+        recovered = self.transitions.recover_pending()
+        self.assertEqual(len(recovered), 1)
+        self.assertEqual(load_manifest(self.manifest_path, SCHEMA_PATH)["status"], "validated")
+        self.assertEqual(self.registry.get(self.manifest["id"]).status, "validated")
+
     def test_crash_after_manifest_replace_is_recovered_idempotently(self):
         with patch.object(self.transitions, "_finalize", side_effect=RuntimeError("simulated crash")):
             with self.assertRaisesRegex(RuntimeError, "simulated crash"):
