@@ -43,7 +43,7 @@ root_bone.tail = (0.0, 0.0, 1.0)
 bpy.ops.object.mode_set(mode="OBJECT")
 
 # A named collection is required by the TEMPLATE structural profile.
-template_collection = bpy.data.collections.new("ARENA_SMOKE_COLLECTION")
+template_collection = bpy.data.collections.new("ARENA_SMOKE_TEMPLATE")
 scene.collection.children.link(template_collection)
 
 bpy.ops.wm.save_as_mainfile(filepath=str(blend_path), compress=True)
