@@ -64,7 +64,7 @@ jobs:
           echo "ARENA_INSPECTOR_GID=10001" >> "${GITHUB_ENV}"
           echo "ARENA_INSPECTOR_INPUT_SHA256=$(sha256sum "${INPUT_DIR}/project.blend" | cut -d ' ' -f 1)" >> "${GITHUB_ENV}"
           echo "ARENA_INSPECTOR_IMAGE_ID=$(docker image inspect --format '{{.Id}}' arena-blender-inspector:ci)" >> "${GITHUB_ENV}"
-          echo "ARENA_INSPECTOR_VERSION=$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' arena-blender-inspector:ci)" >> "${GITHUB_ENV}"
+          echo ARENA_INSPECTOR_VERSION=$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' arena-blender-inspector:ci) >> "${GITHUB_ENV}"
 
       - name: Run inspector through the restricted command builder
         working-directory: source
