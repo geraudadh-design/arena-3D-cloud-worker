@@ -24,6 +24,20 @@ class BlendValidationTests(unittest.TestCase):
         self.assertEqual(report.pointer_bits, 64)
         self.assertEqual(report.byte_order, "little")
 
+    def test_accepts_blender_5_header_layout(self):
+        path = self._file(b"BLENDER05-00v5000" + b"synthetic body")
+        report = validate_blend_header(path, compatibility_ranges=["5.0.x"])
+        self.assertEqual(report.result, "passed")
+        self.assertEqual(report.blender_version, "5.00.0")
+        self.assertEqual(report.pointer_bits, 64)
+        self.assertEqual(report.byte_order, "little")
+        self.assertEqual(report.format_version, "05")
+
+    def test_rejects_truncated_blender_5_header(self):
+        path = self._file(b"BLENDER05-00v500")
+        report = validate_blend_header(path, compatibility_ranges=["5.0.x"])
+        self.assertEqual(report.result, "failed")
+
     def test_accepts_32_bit_big_endian_header(self):
         path = self._file(b"BLENDER_V293" + b"body")
         report = validate_blend_header(path, compatibility_ranges=["2.93.x"])
