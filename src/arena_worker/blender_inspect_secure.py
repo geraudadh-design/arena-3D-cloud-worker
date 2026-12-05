@@ -136,10 +136,18 @@ def main() -> int:
 
         stage = "source_identity"
         source_size_bytes = input_path.stat().st_size
+        if source_size_bytes > MAX_INPUT_BYTES:
+            raise ValueError("INPUT_TOO_LARGE")
         source_digest = hashlib.sha256()
+        source_bytes_read = 0
         with input_path.open("rb") as stream:
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                source_bytes_read += len(chunk)
+                if source_bytes_read > MAX_INPUT_BYTES:
+                    raise ValueError("INPUT_TOO_LARGE")
                 source_digest.update(chunk)
+        if source_bytes_read != source_size_bytes:
+            raise ValueError("INPUT_CHANGED_DURING_HASH")
         source_sha256 = source_digest.hexdigest()
 
         stage = "open_project"
