@@ -1,6 +1,6 @@
 # Build only with a digest-pinned Ubuntu base image:
-# --build-arg UBUNTU_BASE_IMAGE=ubuntu:26.04@sha256:<64 lowercase hex chars>
-ARG UBUNTU_BASE_IMAGE
+# Default base is digest-pinned; CI may override only with another verified digest.
+ARG UBUNTU_BASE_IMAGE=ubuntu:26.04@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
 FROM ${UBUNTU_BASE_IMAGE}
 
 ARG UBUNTU_BASE_IMAGE
