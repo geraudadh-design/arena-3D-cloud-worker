@@ -5,6 +5,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+IMAGE = "sha256:" + "c" * 64
+
+
 from arena_worker.library_blender_container_secure_v2 import (
     BlenderContainerConfigError,
     build_secure_blender_command,
