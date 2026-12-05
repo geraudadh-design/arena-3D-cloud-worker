@@ -1,13 +1,21 @@
-"""Run a synthetic Blender inspection with in-container byte and report checks."""
+"""Run synthetic Blender inspection and authenticate its host-side evidence."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import secrets
 import subprocess
 from pathlib import Path
 
+from arena_worker.library_blender_attestation import (
+    create_blender_inspection_attestation,
+    validate_blender_inspection_attestation,
+)
 from arena_worker.library_blender_container_secure_v2 import build_secure_blender_command
 from arena_worker.library_blender_evidence import validate_blender_inspection_evidence
+
+INSPECTOR_VERSION = "1.0.0"
 
 
 def required(name: str) -> str:
@@ -19,26 +27,35 @@ def required(name: str) -> str:
 
 input_path = Path(required("ARENA_INSPECTOR_INPUT_PATH"))
 expected_sha256 = required("ARENA_INSPECTOR_INPUT_SHA256")
-output_directory = required("ARENA_INSPECTOR_OUTPUT_DIR")
+output_directory = Path(required("ARENA_INSPECTOR_OUTPUT_DIR"))
 image_ref = required("ARENA_INSPECTOR_IMAGE_ID")
+run_id = required("GITHUB_RUN_ID") + ":" + required("GITHUB_RUN_ATTEMPT")
 uid = int(required("ARENA_INSPECTOR_UID"))
 gid = int(required("ARENA_INSPECTOR_GID"))
 
+source_size = input_path.stat().st_size
+source_digest = hashlib.sha256()
+with input_path.open("rb") as stream:
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        source_digest.update(chunk)
+if source_digest.hexdigest() != expected_sha256:
+    raise SystemExit("Host-staged source SHA-256 differs from the workflow identity.")
+
 with input_path.open("rb") as stream:
     header = stream.read(12)
-print("ARENA_STAGED_INPUT_BYTES=" + str(input_path.stat().st_size))
+print("ARENA_STAGED_INPUT_BYTES=" + str(source_size))
 print("ARENA_STAGED_INPUT_HEADER_HEX=" + header.hex())
 if not (
     header.startswith(b"BLENDER")
-    or header.startswith(b"\x28\xb5\x2f\xfd")
-    or header.startswith(b"\x1f\x8b")
+    or header.startswith(b"\\x28\\xb5\\x2f\\xfd")
+    or header.startswith(b"\\x1f\\x8b")
 ):
     raise SystemExit("Host-staged fixture has an unsupported Blender signature.")
 
 argv = list(build_secure_blender_command(
     input_path=input_path,
     expected_sha256=expected_sha256,
-    output_directory=output_directory,
+    output_directory=str(output_directory),
     image_ref=image_ref,
     uid=uid,
     gid=gid,
@@ -52,7 +69,7 @@ probe_result = subprocess.run(
     probe, capture_output=True, text=True, timeout=60, check=False
 )
 if probe_result.returncode != 0:
-    print((probe_result.stdout + "\n" + probe_result.stderr)[-2000:])
+    print((probe_result.stdout + "\\n" + probe_result.stderr)[-2000:])
     raise SystemExit("In-container input integrity preflight failed.")
 container_sha256 = probe_result.stdout.split()[0] if probe_result.stdout.split() else ""
 if container_sha256 != expected_sha256:
@@ -62,16 +79,16 @@ print("ARENA_CONTAINER_MOUNT_SHA256=VERIFIED")
 result = subprocess.run(argv, capture_output=True, text=True, timeout=180, check=False)
 if result.returncode != 0:
     print("BLENDER_CONTAINER_EXIT", result.returncode)
-    print((result.stdout + "\n" + result.stderr)[-4000:])
+    print((result.stdout + "\\n" + result.stderr)[-4000:])
     raise SystemExit("Isolated synthetic Blender inspection failed.")
 
-report_path = Path(output_directory) / "report.json"
+report_path = output_directory / "report.json"
 if not report_path.is_file() or report_path.is_symlink():
     raise SystemExit("Inspector did not create the expected report.")
 validation = validate_blender_inspection_evidence(
     report_path,
     compatibility_ranges=("5.0.x",),
-    expected_source_size_bytes=input_path.stat().st_size,
+    expected_source_size_bytes=source_size,
     expected_source_sha256=expected_sha256,
 )
 if not validation.eligible:
@@ -82,5 +99,35 @@ report = json.loads(report_path.read_text(encoding="utf-8"))
 expected_names = {"ARENA_SMOKE_CUBE", "ARENA_SMOKE_CAMERA", "ARENA_SMOKE_LIGHT"}
 if not expected_names.issubset(set(report.get("object_names", []))):
     raise SystemExit("Inspector report is missing expected synthetic objects.")
+
+# This key exists only in the trusted host process, after the container exits.
+# It is never placed in the container environment, command, or mounted files.
+ephemeral_signing_key = secrets.token_bytes(32)
+attestation_path = output_directory / "attestation.json"
+attestation_bytes = create_blender_inspection_attestation(
+    report_path,
+    input_path,
+    image_digest=image_ref,
+    inspector_version=INSPECTOR_VERSION,
+    run_id=run_id,
+    signing_key=ephemeral_signing_key,
+)
+with attestation_path.open("xb") as stream:
+    stream.write(attestation_bytes)
+
+attestation = validate_blender_inspection_attestation(
+    attestation_path,
+    report_path,
+    input_path,
+    image_digest=image_ref,
+    inspector_version=INSPECTOR_VERSION,
+    run_id=run_id,
+    signing_key=ephemeral_signing_key,
+)
+if not attestation.eligible:
+    raise SystemExit("Host-side attestation failed: " + ",".join(attestation.errors))
+
 print("ARENA_BLENDER_CONTAINER_INSPECTION=PASS")
 print("ARENA_BLENDER_CONTAINER_REPORT_BYTES=" + str(report_path.stat().st_size))
+print("ARENA_BLENDER_ATTESTATION=HMAC_VERIFIED")
+print("ARENA_BLENDER_ATTESTATION_BYTES=" + str(attestation_path.stat().st_size))
