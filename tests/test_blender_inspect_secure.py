@@ -1,6 +1,8 @@
 """Tests for bounded allowlisted Blender metadata extraction."""
 import importlib.util
+import tempfile
 import unittest
+from pathlib import Path
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -35,6 +37,47 @@ class BlenderInspectorSecureTests(unittest.TestCase):
         self.assertEqual(report["armatures"], [{"name": "Human", "bone_count": 3}])
         self.assertNotIn("filepath", report)
         self.assertNotIn("custom_properties", report)
+
+    def _parse_with_temporary_paths(self, payload=b"\\x28\\xb5\\x2f\\xfd" + b"12345678"):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        input_path = root / "input.blend"
+        output_path = root / "output.json"
+        input_path.write_bytes(payload)
+        MODULE.INPUT_PATH = input_path
+        MODULE.OUTPUT_PATH = output_path
+        MODULE.FIXED_ARGUMENTS = {str(input_path), str(output_path)}
+        return input_path, output_path
+
+    def test_parser_accepts_only_fixed_staged_paths_and_supported_signature(self):
+        input_path, output_path = self._parse_with_temporary_paths()
+        parsed = MODULE._parse_paths([str(input_path), str(output_path)])
+        self.assertEqual(parsed, (input_path, output_path))
+
+    def test_parser_rejects_caller_selected_paths(self):
+        input_path, output_path = self._parse_with_temporary_paths()
+        with self.assertRaisesRegex(ValueError, "PATHS_NOT_FIXED"):
+            MODULE._parse_paths(["/etc/passwd", str(output_path)])
+
+    def test_parser_rejects_unsupported_signature(self):
+        input_path, output_path = self._parse_with_temporary_paths(b"NOT_A_BLEND" + b"!")
+        with self.assertRaisesRegex(ValueError, "BLEND_SIGNATURE_INVALID"):
+            MODULE._parse_paths([str(input_path), str(output_path)])
+
+    def test_parser_rejects_existing_report(self):
+        input_path, output_path = self._parse_with_temporary_paths()
+        output_path.write_text("keep", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "OUTPUT_INVALID"):
+            MODULE._parse_paths([str(input_path), str(output_path)])
+
+    def test_parser_rejects_symlink_input(self):
+        input_path, output_path = self._parse_with_temporary_paths()
+        link = input_path.parent / "linked.blend"
+        link.symlink_to(input_path)
+        MODULE.INPUT_PATH = link
+        with self.assertRaisesRegex(ValueError, "PATHS_NOT_FIXED"):
+            MODULE._parse_paths([str(link), str(output_path)])
 
     def test_collection_iteration_is_bounded(self):
         many = [item(f"Obj-{n:05d}", type="MESH") for n in range(MODULE.MAX_ITEMS_PER_GROUP + 1)]
