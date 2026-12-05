@@ -185,3 +185,10 @@ The module `arena_worker.library_blender_acceptance` combines CORE and declarati
 The module `arena_worker.library_blender_domain_validation` then checks minimum structure for profiled domains: at least one material for `material`, an armature containing bones for `rig`, at least one scene for `scene`, and at least one collection for `template`. A truncated rig armature list can return `deferred`; unprofiled domains remain `not_applicable`. A successful structural domain result is `DOMAIN_VALID`; a valid inspection with insufficient domain structure remains `STRUCTURE_INSPECTED`. In both cases `production_eligible` remains false. Licensing/dependency policy and any production promotion remain separate downstream decisions. These gates do not launch Blender, stage files, write the registry, change lifecycle state, access Drive, or publish assets.
 
 The verifier assumes its signing key is supplied by a trusted host-side caller. The current CI key is ephemeral and is not a durable trust anchor. Persistent use still requires protected key provisioning, rotation, trusted launcher provenance, and separate security review.
+
+
+## 16. Read-only lifecycle readiness
+
+The module `arena_worker.library_lifecycle_eligibility` evaluates whether a resource can be proposed for the `draft` → `validated` transition. It requires matching resource identity, passing CORE checks, passing domain declaration policy, passing format-specific validation, and a draft lifecycle status. Blender resources additionally require accepted signed inspection evidence; `material`, `rig`, `scene`, and `template` require `DOMAIN_VALID`.
+
+A successful result is `ready` with `proposed_status: validated`. It is only a recommendation: the report explicitly says `mutation_performed: false`. It does not call the SQLite registry, change a manifest, write Drive, or promote any resource. Any eventual status transition remains a separate, explicitly authorized operation.
