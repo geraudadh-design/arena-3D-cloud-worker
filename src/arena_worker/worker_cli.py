@@ -135,8 +135,8 @@ def run_gateway_test_diagnostics(gateway: DriveGatewayClient) -> dict:
     fixture_files = []
     for item in fixture_matches:
         metadata = {"name": fixture_name}
-        file_id = item.get("id", item.get("fileId"))
-        file_size = item.get("size", item.get("fileSize"))
+        file_id = item.get("id") or item.get("fileId")
+        file_size = item.get("size") if item.get("size") is not None else item.get("fileSize")
         mime_type = item.get("mimeType")
         modified_time = item.get("modifiedTime")
         if isinstance(file_id, str) and file_id:
