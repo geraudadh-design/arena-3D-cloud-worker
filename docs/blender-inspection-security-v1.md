@@ -120,3 +120,10 @@ Until those gates are met, the supported Blender validation remains header-only.
 ## 9. Explicit non-authorizations
 
 This design does not authorize Drive access, asset downloads, uploads, migrations, production access, automatic lifecycle changes, or publication. Each such capability requires its own scope and explicit approval.
+
+
+## 10. Implemented policy gate (not a sandbox)
+
+The initial Python policy gate is implemented in `arena_worker.library_isolation`. It accepts an `IsolationEvidence` attestation and blocks launch unless the evidence source is the trusted launcher and every required control is explicitly true: network disabled, secrets absent, production mounts absent, read-only input, unprivileged identity, disposable worker, enforced resource limits, verified pinned runtime, auto-execution disabled, and isolated report output.
+
+This is a decision gate only. It does not enforce any operating-system control, create a container, inspect mounts, remove secrets, disable network access, or launch Blender. A caller-created or self-asserted evidence object is not proof of isolation. The future runner must generate this evidence only after independently enforcing and verifying the controls. Until that trusted runner exists, no real untrusted `.blend` file may be opened by the inspection feature.
