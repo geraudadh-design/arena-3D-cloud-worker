@@ -158,16 +158,44 @@ def evaluate_library_lifecycle_readiness(
     )
 
     if asset_format == "blend":
-        accepted = (
+        acceptance_identity_matches = (
+            inspection_acceptance is not None
+            and inspection_acceptance.resource_id == resource_id
+        )
+        acceptance_domain_matches = (
+            inspection_acceptance is not None
+            and inspection_acceptance.domain == domain
+        )
+        record(
+            "inspection_acceptance_identity",
+            acceptance_identity_matches,
+            "Inspection acceptance is bound to this manifest resource ID."
+            if acceptance_identity_matches else "Inspection acceptance belongs to a different or unidentified resource.",
+        )
+        record(
+            "inspection_acceptance_domain",
+            acceptance_domain_matches,
+            "Inspection acceptance is bound to this manifest domain."
+            if acceptance_domain_matches else "Inspection acceptance belongs to a different or unidentified domain.",
+        )
+        acceptance_consistent = (
             inspection_acceptance is not None
             and inspection_acceptance.accepted
             and not inspection_acceptance.production_eligible
+            and inspection_acceptance.core_result == "passed"
+            and inspection_acceptance.domain_result == "passed"
+            and inspection_acceptance.report_result == "passed"
+            and inspection_acceptance.attestation_result == "passed"
+            and (
+                (inspection_acceptance.status == "DOMAIN_VALID" and inspection_acceptance.domain_valid)
+                or (inspection_acceptance.status == "STRUCTURE_INSPECTED" and not inspection_acceptance.domain_valid)
+            )
         )
         record(
             "signed_structure_inspection",
-            accepted,
-            "Signed structural inspection evidence is accepted."
-            if accepted else "A successful signed Blender inspection acceptance report is required.",
+            acceptance_consistent,
+            "Signed report, attestation, CORE and domain declaration checks are mutually consistent."
+            if acceptance_consistent else "A complete and internally consistent signed Blender acceptance report is required.",
         )
         if domain in STRUCTURAL_BLENDER_DOMAINS:
             domain_valid = bool(
