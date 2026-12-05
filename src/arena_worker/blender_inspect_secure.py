@@ -1,0 +1,146 @@
+"""Bounded, allowlisted Blender metadata inspector for the isolated runtime."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+INPUT_PATH = Path("/input/project.blend")
+OUTPUT_PATH = Path("/output/report.json")
+MAX_REPORT_BYTES = 1024 * 1024
+MAX_ITEMS_PER_GROUP = 5000
+MAX_NAME_LENGTH = 256
+
+
+def _safe_name(value: Any) -> str:
+    return str(value)[:MAX_NAME_LENGTH]
+
+
+def _bounded_names(items: Any) -> tuple[list[str], int]:
+    names: list[str] = []
+    count = 0
+    for item in items:
+        count += 1
+        if len(names) < MAX_ITEMS_PER_GROUP:
+            names.append(_safe_name(getattr(item, "name", "")))
+    names.sort()
+    return names, count
+
+
+def build_allowlisted_report(bpy_module: Any) -> dict[str, Any]:
+    scenes, scene_count = _bounded_names(bpy_module.data.scenes)
+    collections, collection_count = _bounded_names(bpy_module.data.collections)
+    materials, material_count = _bounded_names(bpy_module.data.materials)
+
+    armatures: list[dict[str, Any]] = []
+    armature_count = 0
+    for item in bpy_module.data.armatures:
+        armature_count += 1
+        if len(armatures) < MAX_ITEMS_PER_GROUP:
+            armatures.append({
+                "name": _safe_name(item.name),
+                "bone_count": len(item.bones),
+            })
+    armatures.sort(key=lambda item: item["name"])
+
+    object_names: list[str] = []
+    object_count = 0
+    object_type_counts: dict[str, int] = {}
+    for item in bpy_module.data.objects:
+        object_count += 1
+        kind = _safe_name(item.type)
+        object_type_counts[kind] = object_type_counts.get(kind, 0) + 1
+        if len(object_names) < MAX_ITEMS_PER_GROUP:
+            object_names.append(_safe_name(item.name))
+    object_names.sort()
+
+    return {
+        "report_schema": "arena.blender-inspection.v1",
+        "blender_version": _safe_name(bpy_module.app.version_string),
+        "counts": {
+            "scenes": scene_count,
+            "collections": collection_count,
+            "objects": object_count,
+            "materials": material_count,
+            "armatures": armature_count,
+            "images": len(bpy_module.data.images),
+            "linked_libraries": len(bpy_module.data.libraries),
+        },
+        "scene_names": scenes,
+        "collection_names": collections,
+        "object_names": object_names,
+        "object_type_counts": dict(sorted(object_type_counts.items())),
+        "material_names": materials,
+        "armatures": armatures,
+        "truncated": {
+            "scenes": scene_count > MAX_ITEMS_PER_GROUP,
+            "collections": collection_count > MAX_ITEMS_PER_GROUP,
+            "objects": object_count > MAX_ITEMS_PER_GROUP,
+            "materials": material_count > MAX_ITEMS_PER_GROUP,
+            "armatures": armature_count > MAX_ITEMS_PER_GROUP,
+        },
+    }
+
+
+def _parse_paths(argv: list[str]) -> tuple[Path, Path]:
+    if len(argv) != 2:
+        raise ValueError("Expected exactly two fixed paths.")
+    input_path, output_path = map(Path, argv)
+    if input_path != INPUT_PATH or output_path != OUTPUT_PATH:
+        raise ValueError("Only fixed isolated paths are permitted.")
+    if input_path.is_symlink() or output_path.is_symlink():
+        raise ValueError("Symbolic links are not permitted.")
+    if not input_path.is_file() or input_path.stat().st_size < 12:
+        raise ValueError("Input project is missing or too small.")
+    if output_path.exists() or not output_path.parent.is_dir():
+        raise ValueError("Output must be a new report in the isolated output directory.")
+    with input_path.open("rb") as stream:
+        header = stream.read(12)
+    if len(header) != 12 or header[:7] != b"BLENDER":
+        raise ValueError("Input does not have a recognized Blender header.")
+    return input_path, output_path
+
+
+def main() -> int:
+    stage = "arguments"
+    try:
+        if "--" in sys.argv:
+            argv = sys.argv[sys.argv.index("--") + 1 :]
+        else:
+            # Some Blender launch configurations consume the separator. The
+            # fixed-path validator below remains the authoritative gate.
+            argv = sys.argv[-2:]
+        stage = "path_validation"
+        input_path, output_path = _parse_paths(argv)
+
+        stage = "open_project"
+        import bpy
+        result = bpy.ops.wm.open_mainfile(
+            filepath=str(input_path),
+            load_ui=False,
+            use_scripts=False,
+        )
+        if "FINISHED" not in result:
+            raise RuntimeError("Blender did not finish opening the project.")
+
+        stage = "extract_metadata"
+        report = build_allowlisted_report(bpy)
+        encoded = (
+            json.dumps(report, ensure_ascii=True, allow_nan=False, sort_keys=True)
+            + "\n"
+        ).encode("utf-8")
+        if len(encoded) > MAX_REPORT_BYTES:
+            raise ValueError("Report exceeds the configured size limit.")
+
+        stage = "write_report"
+        with output_path.open("x", encoding="utf-8", newline="\n") as stream:
+            stream.write(encoded.decode("utf-8"))
+        return 0
+    except Exception as exc:
+        print(f"ARENA_INSPECTOR_ERROR:{stage}:{type(exc).__name__}", file=sys.stderr)
+        return 17
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
