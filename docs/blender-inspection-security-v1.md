@@ -200,3 +200,16 @@ A successful result is `ready` with `proposed_status: validated`. It is only a r
 The host-only keyring loader is implemented in `arena_worker.library_signing_keyring`. Its versioned JSON policy stores only key IDs, statuses, and strict environment-variable names; key bytes remain in the trusted host environment. Each configured key is checked against its SHA-256-derived 16-character key ID. Exactly one key must be marked `active`; previous keys may remain `verify_only` so historical attestations can still be verified during rotation. Unknown key IDs, missing key material, duplicate policy keys, symlinked policy files, malformed encodings, and fingerprint mismatches fail closed.
 
 This is a trust-policy and provisioning interface, not an encrypted secret store. The policy file must be protected against unauthorized modification, and referenced environment variables must be provisioned by the deployment's protected secret mechanism. The loader deliberately requires all listed key materials to be available; removing an old key from the environment before retiring its attestations causes startup failure rather than silent loss of verification capability. The CI synthetic runner still uses an ephemeral key and does not yet consume this persistent keyring.
+
+
+## 8. Adversarial input and resource ceilings — Stage 6
+
+The isolated inspection path applies an explicit maximum staged `.blend` input size of **2 GiB**. This limit is checked before host-side hashing, while streaming the hash, and again inside the inspector. A changing or growing input is rejected rather than silently processed.
+
+The report validator reads at most **1 MiB + 1 byte** before deciding whether the report exceeds its limit. It does not rely on a prior file-size check followed by an unbounded read.
+
+The inspector accepts exactly one Blender argument separator (`--`) and exactly two fixed paths after it. Extra arguments, missing separators, repeated separators, caller-selected paths, and existing output files are rejected.
+
+The host launcher retains its bounded process timeout and Docker CPU, memory, PID, read-only-root, no-network, non-root, and no-autoexec controls. A timeout or non-zero container exit is a failed inspection, never a fallback to host-side Blender execution.
+
+These controls reduce resource-exhaustion and argument-confusion risks. They do not prove that Blender, the Docker daemon, the host kernel, or the host staging process is vulnerability-free. The current CI fixture remains synthetic and does not authorize opening real user or production projects.
