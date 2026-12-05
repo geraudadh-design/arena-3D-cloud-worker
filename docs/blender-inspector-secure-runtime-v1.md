@@ -4,19 +4,35 @@ This is the implementation-specific companion to `blender-inspection-security-v1
 
 ## Components
 
-- `src/arena_worker/blender_inspect_secure.py`: allowlisted report extraction, bounded iteration, fixed input/output paths, header sanity check, `use_scripts=False`, exclusive report creation, 1 MiB report cap.
-- `src/arena_worker/library_blender_container_secure.py`: Docker argv builder; never starts Docker.
-- `docker/blender-inspector/Dockerfile.secure`: image recipe for Blender 5.0.1, a non-root runtime user, a read-only baked inspector, and pre-created fixed mount targets.
-- Matching unit tests verify report shape, bounded collection extraction, command restrictions, digest checks, mount ownership, and rejection cases.
+- `src/arena_worker/blender_inspect_secure.py`: allowlisted report extraction, bounded iteration, fixed input/output paths, raw/Zstandard/gzip signature checks, `use_scripts=False`, exclusive report creation, and a 1 MiB report cap.
+- `src/arena_worker/library_blender_container_secure_v2.py`: Docker argv builder; never starts Docker.
+- `docker/blender-inspector/Dockerfile.secure`: digest-pinned Ubuntu base, exact Blender 5.0.1 package, non-root runtime user, root-owned read-only inspector, and fixed mount points.
+- `tests/run_blender_inspector_container.py`: the only current Docker launcher; used only by the synthetic CI workflow.
+- Unit tests cover allowlisted metadata, bounded extraction, immutable image references, input hash and ownership, fixed paths, symlink rejection, unsupported signatures, and pre-existing report rejection.
 
-## Build contract
+## Build and runtime contract
 
-The image build must receive `UBUNTU_BASE_IMAGE` in the exact form `ubuntu:26.04@sha256:<64 lowercase hex characters>`. Resolve and review the official base-image digest before building. The Dockerfile validates the digest format, pins the Blender package version to `5.0.1+dfsg-1ubuntu1`, and checks the installed Blender version.
+The CI workflow builds the image using the reviewed Ubuntu base digest embedded in the Dockerfile (or an explicit digest-pinned override). Blender is pinned to package version `5.0.1+dfsg-1ubuntu1`, and the image records inspector version `1.0.0`.
 
-The runtime command requires the resulting image to be referenced by its own immutable SHA-256 digest. It uses `--pull=never`; the image must already exist locally. Runtime execution requests no network, a read-only root filesystem, dropped capabilities, no-new-privileges, a non-root UID/GID, resource limits, read-only project mount, and isolated output mount.
+The runtime command accepts only an immutable local image ID or SHA-256 image reference and uses `--pull=never`; the image must already exist locally. It requests `--network none`, a read-only container root, dropped Linux capabilities, `no-new-privileges`, non-root UID/GID, PID/memory/CPU/file-descriptor limits, a restricted `/tmp`, a read-only project mount, and a separate output mount. Blender starts in background/factory-startup mode with `--disable-autoexec` and `--python-exit-code 17`.
 
-## Current status and limitations
+The CI workflow runs on a disposable GitHub-hosted runner with repository contents read permission only. It generates a synthetic compressed Blender project, builds the image, stages the fixture read-only, verifies the mounted input SHA-256 from inside the container, runs the inspector, validates the report, and checks that only the expected report is emitted.
 
-The code and tests are source-level preparation only. CI's existing Blender smoke render validates the general Blender installation, not this container image. No image has been built, no Docker daemon has been invoked, and no untrusted project has been opened. A dedicated disposable runner and verified base/image digests are still required before any real inspection.
+## Verified synthetic CI result
 
-The Docker daemon is a privileged host boundary. Do not run this on a machine with production credentials or production mounts. The command builder's arguments are not a substitute for host-level isolation and runner attestation.
+The successful workflow emits these assertions:
+
+- `ARENA_CONTAINER_MOUNT_SHA256=VERIFIED`
+- `ARENA_BLENDER_CONTAINER_INSPECTION=PASS`
+- `ARENA_BLENDER_ATTESTATION=HMAC_VERIFIED`
+- `ARENA_LIFECYCLE_READINESS=READY`
+- `ARENA_LIFECYCLE_PROPOSED_STATUS=validated`
+- `ARENA_LIFECYCLE_REGISTRY_STATUS_AFTER_CHECK=draft`
+
+The HMAC key is generated in host memory after the container exits and is never passed to the inspected process. It is ephemeral and verifies the CI evidence only; it is not a durable trust anchor.
+
+## Limitations and release gates
+
+This integration test opens only a generated synthetic fixture. It does not authorize inspection of user-supplied or production `.blend` files. CI success does not constitute an independent review of the Docker daemon, host kernel, base-image provenance, package repository, or a production deployment.
+
+Persistent use still requires a trusted launcher, independently protected signing key and rotation policy, adversarial project fixtures, timeout/memory exhaustion tests, output containment tests, and a separate security review. Never run the inspector on a host containing production credentials or production mounts. The command builder and Docker flags are not substitutes for host-level isolation.
