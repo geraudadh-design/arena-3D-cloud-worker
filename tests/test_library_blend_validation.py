@@ -31,6 +31,23 @@ class BlendValidationTests(unittest.TestCase):
         self.assertEqual(report.pointer_bits, 32)
         self.assertEqual(report.byte_order, "big")
 
+    def test_defers_zstandard_compressed_file_to_isolated_inspection(self):
+        path = self._file(b"\\x28\\xb5\\x2f\\xfd" + b"compressed payload")
+        report = validate_blend_header(path, compatibility_ranges=["5.0.x"])
+        self.assertEqual(report.result, "deferred")
+        self.assertFalse(report.eligible)
+        self.assertTrue(report.inspection_required)
+        self.assertEqual(report.compression, "zstandard")
+        self.assertIsNone(report.blender_version)
+        self.assertTrue(report.as_dict()["inspection_required"])
+
+    def test_defers_legacy_gzip_compressed_file_to_isolated_inspection(self):
+        path = self._file(b"\\x1f\\x8b" + b"compressed payload")
+        report = validate_blend_header(path, compatibility_ranges=["4.0.x"])
+        self.assertEqual(report.result, "deferred")
+        self.assertEqual(report.compression, "gzip")
+        self.assertFalse(report.eligible)
+
     def test_rejects_invalid_magic(self):
         path = self._file(b"NOTBLND-v400")
         report = validate_blend_header(path, compatibility_ranges=["4.0.x"])
