@@ -1,0 +1,122 @@
+# ARENA Blender Resource Inspection — Security Boundary V1
+
+**Status:** design gate; not an execution authorization  
+**Scope:** requirements for any future inspection of untrusted `.blend` files.  
+**Current capability:** ARENA validates the fixed 12-byte Blender header only. It does not launch Blender or open project files.
+
+## 1. Security objective
+
+A Blender project is an untrusted input, even when its filename, manifest, source folder, or uploader appears familiar. A future inspector must not turn metadata validation into an uncontrolled execution or file-access path.
+
+The objective is to extract only explicitly approved structural metadata while preventing project content from gaining access to credentials, network services, unrelated files, or production storage.
+
+This document does not implement or authorize that execution.
+
+## 2. Threat model
+
+Treat all of the following as untrusted:
+- the `.blend` file and every linked or packed resource;
+- embedded Python scripts, drivers, handlers, expressions, and add-ons;
+- external paths and library links declared by the project;
+- filenames, manifests, compatibility declarations, and caller-supplied paths;
+- malformed, oversized, truncated, or adversarial project data.
+
+Potential impact includes code execution, filesystem disclosure or modification, network access, resource exhaustion, unsafe output paths, and contamination of later production jobs.
+
+A valid SHA-256 digest proves byte identity, not safety. A valid 12-byte header proves only that the file begins with a recognized header, not that Blender can safely load it.
+
+## 3. Required isolation boundary
+
+Any future Blender process that opens an untrusted project must run in a disposable, isolated worker environment with all of these controls:
+
+1. **No secrets:** no Drive tokens, gateway tokens, GitHub credentials, user home credentials, or production environment variables.
+2. **No network:** outbound and inbound network access disabled at the operating-system or container boundary; application flags alone are insufficient.
+3. **No production mounts:** no Drive sync folders, production directories, host home directory, or shared writable workspace mounted into the process.
+4. **Minimal filesystem:** read-only input mount containing only the verified input and explicitly approved dependencies; separate empty temporary directory; separate report-output directory.
+5. **No automatic script execution:** launch Blender with `--background` and `--disable-autoexec`; do not enable scripts, add-ons, drivers, or handlers as an inspection shortcut.
+6. **Resource limits:** enforce process timeout, memory limit, CPU limit, file-size limit, and output-size limit outside Blender.
+7. **Disposable identity:** run as an unprivileged account with no elevated capabilities; destroy the worker and temporary files after each job.
+8. **Pinned runtime:** use a pinned, verified Blender build and record its exact version and binary provenance.
+9. **Explicit input selection:** accept a local staged path created by the trusted worker, never a caller-supplied arbitrary filesystem path or storage locator.
+10. **Output containment:** permit only a bounded machine-readable report in the designated output directory; reject symlinks and unexpected output files.
+
+If the host cannot enforce these controls, the inspector must not open the project.
+
+## 4. Staged processing contract
+
+The future pipeline must remain ordered and fail closed:
+
+1. Validate the manifest and declared rights.
+2. Resolve the opaque locator only through an explicitly authorized storage adapter.
+3. Stage bytes into an isolated temporary area without overwriting an existing file.
+4. Verify exact byte size and SHA-256 before any Blender process starts.
+5. Check the fixed 12-byte header and declared Blender compatibility.
+6. Apply configured size and resource limits.
+7. Open the project only inside the disposable isolation boundary.
+8. Extract only allowlisted metadata fields; do not execute project scripts or evaluate arbitrary expressions.
+9. Validate the report against a strict schema and enforce output-size limits.
+10. Destroy the worker; retain only the approved report and audit evidence.
+
+Any failed step blocks later steps. A failure must not trigger a fallback to a less isolated execution path.
+
+## 5. Initial metadata allowlist
+
+A first inspector should be deliberately narrow. Candidate read-only fields include:
+- Blender version reported by the opened file;
+- scene names and counts;
+- object names and object-type counts;
+- collection names and counts;
+- material names and counts;
+- armature names and bone counts;
+- image and linked-library reference counts, without resolving external paths.
+
+Do not initially extract or evaluate:
+- Python text blocks or script contents;
+- drivers, handlers, expressions, or add-on code;
+- arbitrary custom properties;
+- external file contents;
+- rendered images, simulations, or geometry generated by executing project logic.
+
+The allowlist must be implemented as explicit field selection, not as a generic dump of Blender data structures.
+
+## 6. Validation result semantics
+
+Keep these results distinct:
+
+- **HEADER_VALID:** fixed header and declared compatibility checks passed.
+- **INTEGRITY_VALID:** staged byte size and SHA-256 match the manifest.
+- **STRUCTURE_INSPECTED:** isolated Blender process opened the file and returned an allowlisted report.
+- **DOMAIN_VALID:** required domain-specific structural rules passed.
+- **PRODUCTION_ELIGIBLE:** all required checks, rights, dependencies, and compatibility rules passed.
+
+No earlier result implies a later result. In particular, header validity must never be described as proof that a Blender project is safe or structurally correct.
+
+## 7. Audit evidence
+
+Every future inspection record should include:
+- resource ID and version;
+- input byte size and SHA-256;
+- pinned Blender version and binary digest;
+- inspector version and policy version;
+- isolation profile identifier;
+- start time, duration, and exit status;
+- named checks and results;
+- bounded report digest and opaque report locator.
+
+Never include credentials, private storage URLs, full local paths, or arbitrary project content in logs.
+
+## 8. Release gates
+
+Do not implement or enable real project loading until all of the following are reviewed and tested:
+- the isolation boundary is enforced by the runner, not merely documented in Python;
+- tests demonstrate no network, no secret exposure, no production mounts, and no writes outside designated temporary/report locations;
+- timeout and memory exhaustion tests fail closed;
+- malformed and adversarial fixtures are included;
+- the report schema and metadata allowlist are fixed and versioned;
+- a separate review approves the exact execution environment.
+
+Until those gates are met, the supported Blender validation remains header-only. Synthetic Blender rendering in CI tests the installed runtime; it is not evidence that untrusted projects can be safely opened.
+
+## 9. Explicit non-authorizations
+
+This design does not authorize Drive access, asset downloads, uploads, migrations, production access, automatic lifecycle changes, or publication. Each such capability requires its own scope and explicit approval.
