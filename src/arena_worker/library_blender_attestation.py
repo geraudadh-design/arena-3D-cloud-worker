@@ -59,8 +59,17 @@ def _read_regular_file(path: str | Path, *, limit: int) -> bytes:
 
 
 def _file_identity(path: str | Path, *, limit: int) -> tuple[int, str]:
-    raw = _read_regular_file(path, limit=limit)
-    return len(raw), hashlib.sha256(raw).hexdigest()
+    target = Path(path)
+    if target.is_symlink() or not target.is_file():
+        raise ValueError("file_invalid")
+    size = target.stat().st_size
+    if size > limit:
+        raise ValueError("file_size_limit_exceeded")
+    digest = hashlib.sha256()
+    with target.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return size, digest.hexdigest()
 
 
 def _canonical_json(value: dict[str, Any]) -> bytes:
