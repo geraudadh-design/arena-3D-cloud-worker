@@ -28,6 +28,13 @@ bpy.ops.mesh.primitive_cube_add(size=2.0, location=(0.0, 0.0, 0.0))
 cube = bpy.context.object
 cube.name = "ARENA_SMOKE_CUBE"
 
+smoke_collection = bpy.data.collections.new(name="ARENA_SMOKE_COLLECTION")
+scene.collection.children.link(smoke_collection)
+for obj in (cube,):
+    for existing_collection in list(obj.users_collection):
+        existing_collection.objects.unlink(obj)
+    smoke_collection.objects.link(obj)
+
 material = bpy.data.materials.new(name="ARENA_SMOKE_MATERIAL")
 material.diffuse_color = (0.12, 0.38, 0.72, 1.0)
 cube.data.materials.append(material)
@@ -50,6 +57,10 @@ light.data.shape = "DISK"
 light.data.size = 5.0
 light_direction = Vector((0.0, 0.0, 0.0)) - light.location
 light.rotation_euler = light_direction.to_track_quat("-Z", "Y").to_euler()
+for obj in (camera, light):
+    for existing_collection in list(obj.users_collection):
+        existing_collection.objects.unlink(obj)
+    smoke_collection.objects.link(obj)
 
 # CPU render settings.
 engine_ids = {
