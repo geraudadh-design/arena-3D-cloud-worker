@@ -11,7 +11,7 @@ from arena_worker.library_signing_key import (
 
 class HostSigningKeyTests(unittest.TestCase):
     def test_loads_exact_32_byte_key(self):
-        key = b"ARENA_HOST_SIGNING_KEY_MATERIAL_32"
+        key = b"A" * 32
         result = load_host_signing_key({
             SIGNING_KEY_ENVIRONMENT_VARIABLE: base64.b64encode(key).decode("ascii")
         })
@@ -42,7 +42,7 @@ class HostSigningKeyTests(unittest.TestCase):
             load_host_signing_key({SIGNING_KEY_ENVIRONMENT_VARIABLE: encoded})
 
     def test_key_is_hidden_from_repr_and_safe_metadata(self):
-        key = b"DO_NOT_PRINT_THIS_SIGNING_KEY_32!!"
+        key = b"S" * 32
         result = load_host_signing_key({
             SIGNING_KEY_ENVIRONMENT_VARIABLE: base64.b64encode(key).decode("ascii")
         })
