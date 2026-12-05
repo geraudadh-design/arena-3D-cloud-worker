@@ -132,11 +132,11 @@ This is a decision gate only. It does not enforce any operating-system control, 
 
 ## 11. Secure container command and CI execution
 
-The active command builder is `arena_worker.library_blender_container_secure_v2`. It validates the staged input file, verifies its SHA-256, checks input/output ownership against the configured non-root UID/GID, requires an empty output directory, and accepts only an immutable local image ID or a SHA-256 image reference. It returns an argv tuple and never invokes a shell or Docker itself.
+The active command builder is `arena_worker.library_blender_container_secure_v2`. It validates the staged input file, verifies its SHA-256, requires a single-link regular input file owned by the configured non-root UID/GID with read-only, non-executable permissions, checks the output directory ownership and write permissions, requires that directory to be empty, bounds CPU/memory/PID limits, and accepts only an immutable local image ID or a SHA-256 image reference. It returns an argv tuple and never invokes a shell or Docker itself.
 
 The matching runtime recipe is `docker/blender-inspector/Dockerfile.secure`. It requires a digest-pinned Ubuntu base image, installs the exact Blender 5.0.1 package version, copies the inspector as a root-owned read-only file, pre-creates fixed mount points, and runs as UID/GID 10001.
 
-The generated command requests:
+The builder also rejects hard-linked inputs, writable or executable input modes, group/world-writable output directories, unsafe mount delimiters/control characters, and resource limits outside the configured safe ranges. The generated command requests:
 - `--network none`, read-only container root, dropped Linux capabilities, and `no-new-privileges`;
 - non-root UID/GID, PID/memory/CPU/file-descriptor limits, and a restricted `/tmp`;
 - a read-only bind mount for the verified input and a separate writable report directory;
