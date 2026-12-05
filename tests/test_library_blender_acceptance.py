@@ -124,7 +124,7 @@ class BlenderInspectionAcceptanceTests(unittest.TestCase):
         self.manifest["compatibility"][0]["version_range"] = "4.2.x"
         result = self.validate()
         self.assertEqual(result.status, "BLOCKED")
-        self.assertIn("domain_policy_failed", result.errors)
+        self.assertIn("report:blender_version_outside_declared_ranges", result.errors)
 
 
 if __name__ == "__main__":
