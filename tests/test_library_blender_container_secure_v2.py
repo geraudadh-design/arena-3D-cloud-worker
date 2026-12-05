@@ -155,6 +155,14 @@ class SecureBlenderCommandV2Tests(unittest.TestCase):
         with self.assertRaises(BlenderContainerConfigError):
             self.build(output_directory=missing_output)
 
+    def test_rejects_symlink_output_directory(self):
+        external = self.root / "external-output"
+        external.mkdir(mode=0o755)
+        link = self.root / "output-link"
+        link.symlink_to(external, target_is_directory=True)
+        with self.assertRaises(BlenderContainerConfigError):
+            self.build(output_directory=link)
+
     def test_rejects_wrong_owner_and_symlink(self):
         with self.assertRaises(BlenderContainerConfigError):
             self.build(uid=self.uid + 1)
