@@ -92,7 +92,7 @@ def build_blender_container_command(
         raise BlenderContainerConfigError("Input SHA-256 does not match the expected digest.")
 
     argv = (
-        "docker", "run", "--rm",
+        "docker", "run", "--rm", "--pull=never",
         "--network", "none",
         "--read-only",
         "--cap-drop", "ALL",
