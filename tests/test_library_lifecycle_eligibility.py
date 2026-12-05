@@ -104,7 +104,7 @@ class LifecycleReadinessTests(unittest.TestCase):
 
     def test_compressed_blend_without_signed_acceptance_is_blocked(self):
         resource = validate_library_resource(self.manifest, self.asset_path, SCHEMA)
-        result = evaluate_library_lifecycle_readiness(self.manifest, resource)
+        result = evaluate_library_lifecycle_readiness(self.manifest, resource, registry=self.registry)
         self.assertEqual(result.result, "blocked")
         self.assertFalse(result.eligible)
         self.assertIn("signed_structure_inspection", result.errors)
@@ -126,7 +126,7 @@ class LifecycleReadinessTests(unittest.TestCase):
         acceptance = self._acceptance()
         self.assertEqual(acceptance.status, "STRUCTURE_INSPECTED")
         result = evaluate_library_lifecycle_readiness(
-            self.manifest, resource, inspection_acceptance=acceptance
+            self.manifest, resource, registry=self.registry, inspection_acceptance=acceptance
         )
         self.assertFalse(result.eligible)
         self.assertIn("domain_structure", result.errors)
