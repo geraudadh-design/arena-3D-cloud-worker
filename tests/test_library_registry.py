@@ -74,6 +74,50 @@ class LibraryRegistryTests(unittest.TestCase):
         with self.assertRaises(RegistryValidationError):
             self.registry.get("MAT-not-an-id")
 
+
+    def test_catalogue_search_matches_name_case_insensitively_and_exact_id(self):
+        material = self.registry.allocate("material", "Brushed Copper")
+        self.registry.allocate("scene", "Copper workshop")
+        self.assertEqual(
+            [item.resource_id for item in self.registry.search(query="cOpPeR")],
+            [material.resource_id, "SCN-000001"],
+        )
+        self.assertEqual(
+            [item.resource_id for item in self.registry.search(query="MAT-000001")],
+            [material.resource_id],
+        )
+
+    def test_catalogue_search_combines_domain_and_status_filters(self):
+        self.registry.allocate("material", "Steel")
+        self.registry.allocate("scene", "Steel studio")
+        results = self.registry.search(query="steel", domain="material", status="draft")
+        self.assertEqual([item.resource_id for item in results], ["MAT-000001"])
+
+    def test_catalogue_search_escapes_sql_wildcards(self):
+        self.registry.allocate("asset", "100% Cotton")
+        self.registry.allocate("asset", "100X Cotton")
+        results = self.registry.search(query="100%")
+        self.assertEqual([item.name for item in results], ["100% Cotton"])
+
+    def test_catalogue_search_respects_limit_and_empty_results(self):
+        for index in range(4):
+            self.registry.allocate("image", f"Logo {index}")
+        self.assertEqual(len(self.registry.search(query="logo", limit=2)), 2)
+        self.assertEqual(self.registry.search(query="not present"), ())
+
+    def test_catalogue_search_rejects_invalid_filters_and_limits(self):
+        for kwargs in (
+            {"domain": "unknown"},
+            {"status": "published"},
+            {"limit": 0},
+            {"limit": 501},
+            {"limit": True},
+            {"query": "x" * 161},
+        ):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(RegistryValidationError):
+                    self.registry.search(**kwargs)
+
     def test_identity_delete_is_blocked_by_database(self):
         identity = self.registry.allocate("image", "Logo")
         with self.registry._connect() as connection:
