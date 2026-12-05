@@ -71,8 +71,12 @@ class LibraryValidationDispatchTests(unittest.TestCase):
 
 
     def test_domain_policy_failure_blocks_eligibility(self):
+        png_path = self.path.with_suffix(".png")
+        self.path.rename(png_path)
+        self.manifest["asset"]["filename"] = "surface.png"
         self.manifest["asset"]["format"] = "png"
-        report = validate_library_resource(self.manifest, self.path, SCHEMA)
+        self.manifest["asset"]["media_type"] = "image/png"
+        report = validate_library_resource(self.manifest, png_path, SCHEMA)
         self.assertEqual(report.core.result, "passed")
         self.assertEqual(report.domain_policy.result, "failed")
         self.assertFalse(report.eligible)
