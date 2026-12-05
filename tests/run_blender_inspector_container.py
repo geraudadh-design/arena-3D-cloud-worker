@@ -69,7 +69,10 @@ report_path = Path(output_directory) / "report.json"
 if not report_path.is_file() or report_path.is_symlink():
     raise SystemExit("Inspector did not create the expected report.")
 validation = validate_blender_inspection_evidence(
-    report_path, compatibility_ranges=("5.0.x",)
+    report_path,
+    compatibility_ranges=("5.0.x",),
+    expected_source_size_bytes=input_path.stat().st_size,
+    expected_source_sha256=expected_sha256,
 )
 if not validation.eligible:
     raise SystemExit("Inspector report failed evidence validation: " + ",".join(validation.errors))
