@@ -8,6 +8,7 @@ from pathlib import Path
 IMAGE = "sha256:" + "c" * 64
 
 
+from arena_worker.library_blender_limits import MAX_BLEND_INPUT_BYTES
 from arena_worker.library_blender_container_secure_v2 import (
     BlenderContainerConfigError,
     build_secure_blender_command,
@@ -65,6 +66,14 @@ class SecureBlenderCommandV2Tests(unittest.TestCase):
             self.build(expected_sha256="0" * 64)
         (self.output / "existing").write_text("keep")
         with self.assertRaises(BlenderContainerConfigError):
+            self.build()
+
+    def test_rejects_oversized_input_before_hashing(self):
+        self.source.chmod(0o644)
+        with self.source.open("wb") as stream:
+            stream.truncate(MAX_BLEND_INPUT_BYTES + 1)
+        self.source.chmod(0o444)
+        with self.assertRaisesRegex(BlenderContainerConfigError, "size limit"):
             self.build()
 
     def test_rejects_writable_input(self):
