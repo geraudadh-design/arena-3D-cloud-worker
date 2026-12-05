@@ -48,7 +48,7 @@ class HostSigningKeyTests(unittest.TestCase):
         })
         self.assertNotIn(key.decode("ascii"), repr(result))
         self.assertNotIn(base64.b64encode(key).decode("ascii"), str(result.as_dict()))
-        self.assertNotIn("key", result.as_dict())
+        self.assertEqual(set(result.as_dict()), {"fingerprint", "key_length_bytes"})
 
 
 if __name__ == "__main__":
