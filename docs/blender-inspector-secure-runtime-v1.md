@@ -16,11 +16,11 @@ The CI workflow builds the image using the reviewed Ubuntu base digest embedded 
 
 The runtime command accepts only an immutable local image ID or SHA-256 image reference and uses `--pull=never`; the image must already exist locally. It requests `--network none`, a read-only container root, dropped Linux capabilities, `no-new-privileges`, non-root UID/GID, PID/memory/CPU/file-descriptor limits, a restricted `/tmp`, a read-only project mount, and a separate output mount. Blender starts in background/factory-startup mode with `--disable-autoexec` and `--python-exit-code 17`.
 
-The CI workflow runs on a disposable GitHub-hosted runner with repository contents read permission only. It generates a synthetic compressed Blender project, builds the image, stages the fixture read-only, verifies the mounted input SHA-256 from inside the container, runs the inspector, validates the report, and checks that only the expected report is emitted.
+The CI workflow runs on a disposable GitHub-hosted runner with repository contents read permission only. It generates a synthetic compressed Blender project containing a material, scene, collection, and a real armature with a bone; builds the image; stages the fixture read-only; verifies the mounted input SHA-256 from inside the container; runs the inspector; validates the report; and checks that only the expected report is emitted. The host then exercises the read-only lifecycle readiness gate independently for the `material`, `rig`, `scene`, and `template` domains.
 
 ## Verified synthetic CI result
 
-The successful workflow emits these assertions:
+The successful workflow emits these assertions, plus `ARENA_DOMAIN_MATERIAL=PASS`, `ARENA_DOMAIN_RIG=PASS`, `ARENA_DOMAIN_SCENE=PASS`, and `ARENA_DOMAIN_TEMPLATE=PASS` for the four structural profiles:
 
 - `ARENA_CONTAINER_MOUNT_SHA256=VERIFIED`
 - `ARENA_BLENDER_CONTAINER_INSPECTION=PASS`
