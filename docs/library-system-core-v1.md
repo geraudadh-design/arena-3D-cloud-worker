@@ -182,3 +182,33 @@ or blocked journal must be treated as not production-ready. Recovery must run
 before lifecycle-dependent catalogue use, and callers must continue to
 revalidate resource bytes and evidence at the point of use. This stage does
 not integrate Drive, change production storage, or publish assets.
+
+
+## 15. Lifecycle recovery at catalogue boundary — Stage 9
+
+The manifest-backed catalogue now requires an explicit `LibraryRegistry`
+instance. The registry is also the SQLite journal authority; a catalogue
+cannot be constructed in an unjournaled compatibility mode.
+
+Before each search, the catalogue invokes idempotent recovery. It then obtains
+a SQLite `BEGIN IMMEDIATE` reservation, checks that no journal entry remains
+pending or blocked, and holds that reservation while reading the manifest
+snapshot. This prevents a concurrent lifecycle writer from inserting a new
+pending transition between recovery and the catalogue read. A bounded retry
+handles the case where a writer wins the race before the reservation is
+acquired.
+
+Every manifest must also match its SQLite resource identity, domain, name,
+and lifecycle status. A blocked journal, unresolved pending operation,
+duplicate ID, invalid manifest, or registry mismatch fails the complete
+catalogue query closed; the catalogue does not silently return a partial
+result. Recovery can update the manifest and SQLite lifecycle status as part
+of its journal protocol, but it never touches binary assets, storage locators,
+Drive, or production services.
+
+This is a process-local integration boundary, not a distributed lock across
+independent SQLite databases or storage replicas. All catalogue and lifecycle
+writer instances for one library must use the same SQLite database and
+manifest directory. Filesystem changes made outside this protocol remain
+detected by journal hashes and manifest/registry consistency checks. Callers
+must still revalidate asset bytes and evidence at point of use.
