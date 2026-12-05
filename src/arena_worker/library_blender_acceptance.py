@@ -33,6 +33,8 @@ class BlenderInspectionAcceptanceReport:
     report_sha256: str | None
     attestation_sha256: str | None
     errors: tuple[str, ...]
+    resource_id: str | None = None
+    domain: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -50,6 +52,8 @@ class BlenderInspectionAcceptanceReport:
             "report_sha256": self.report_sha256,
             "attestation_sha256": self.attestation_sha256,
             "errors": list(self.errors),
+            "resource_id": self.resource_id,
+            "domain": self.domain,
         }
 
 
@@ -186,4 +190,6 @@ def validate_blender_inspection_acceptance(
         evidence.report_sha256,
         attestation.attestation_sha256,
         tuple(errors),
+        resource_id=manifest.get("id") if isinstance(manifest.get("id"), str) else None,
+        domain=manifest.get("domain") if isinstance(manifest.get("domain"), str) else None,
     )
