@@ -51,6 +51,13 @@ def evaluate_library_lifecycle_readiness(
     inspection_acceptance: BlenderInspectionAcceptanceReport | None = None,
 ) -> LifecycleReadinessReport:
     """Decide whether a resource may be proposed for draft -> validated."""
+    if not isinstance(manifest, dict):
+        return LifecycleReadinessReport(
+            "unknown", "unknown", "blocked", False, None,
+            (("manifest", "failed", "A decoded manifest object is required."),),
+            ("manifest_invalid",),
+        )
+
     resource_id = manifest.get("id", "unknown")
     current_status = manifest.get("status", "unknown")
     checks: list[tuple[str, str, str]] = []
