@@ -1,9 +1,12 @@
 """Tests for bounded allowlisted Blender metadata extraction."""
 import importlib.util
+import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "src" / "arena_worker" / "blender_inspect_secure.py"
 SPEC = importlib.util.spec_from_file_location("arena_blender_inspect_secure", SCRIPT)
@@ -48,6 +51,33 @@ class BlenderInspectorSecureTests(unittest.TestCase):
         MODULE.OUTPUT_PATH = output_path
         MODULE.FIXED_ARGUMENTS = {str(input_path), str(output_path)}
         return input_path, output_path
+
+    def test_main_opens_project_without_running_embedded_scripts(self):
+        input_path, output_path = self._parse_with_temporary_paths()
+        fake_bpy = types.ModuleType("bpy")
+        fake_bpy.app = SimpleNamespace(version_string="5.0.1")
+        fake_bpy.data = SimpleNamespace(
+            scenes=[], collections=[], materials=[], armatures=[], objects=[],
+            images=[], libraries=[],
+        )
+        calls = {}
+
+        def open_mainfile(**kwargs):
+            calls.update(kwargs)
+            return {"FINISHED"}
+
+        fake_bpy.ops = SimpleNamespace(
+            wm=SimpleNamespace(open_mainfile=open_mainfile)
+        )
+        with mock.patch.dict(sys.modules, {"bpy": fake_bpy}):
+            with mock.patch.object(sys, "argv", ["blender", str(input_path), str(output_path)]):
+                result = MODULE.main()
+
+        self.assertEqual(result, 0)
+        self.assertEqual(calls["filepath"], str(input_path))
+        self.assertIs(calls["load_ui"], False)
+        self.assertIs(calls["use_scripts"], False)
+        self.assertTrue(output_path.is_file())
 
     def test_parser_accepts_only_fixed_staged_paths_and_supported_signature(self):
         input_path, output_path = self._parse_with_temporary_paths()
