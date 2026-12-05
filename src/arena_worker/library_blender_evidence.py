@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
@@ -46,8 +47,10 @@ def validate_blender_inspection_evidence(
     report_path: str | Path,
     *,
     compatibility_ranges: Iterable[str],
+    expected_source_size_bytes: int | None = None,
+    expected_source_sha256: str | None = None,
 ) -> BlenderInspectionEvidenceReport:
-    """Validate one report and ensure its Blender version matches allowed ranges."""
+    """Validate report schema/version and optionally bind it to exact source bytes."""
     path = Path(report_path)
     if path.is_symlink() or not path.is_file():
         return BlenderInspectionEvidenceReport(
@@ -83,6 +86,30 @@ def validate_blender_inspection_evidence(
         )
 
     errors = list(_validate_report(data))
+    source = data.get("source") if isinstance(data, dict) else None
+    expected_identity_supplied = (
+        expected_source_size_bytes is not None or expected_source_sha256 is not None
+    )
+    if expected_identity_supplied:
+        if expected_source_size_bytes is None or expected_source_sha256 is None:
+            errors.append("expected_source_identity_incomplete")
+        else:
+            if (
+                not isinstance(expected_source_size_bytes, int)
+                or isinstance(expected_source_size_bytes, bool)
+                or expected_source_size_bytes < 12
+            ):
+                errors.append("expected_source_size_invalid")
+            elif isinstance(source, dict) and source.get("size_bytes") != expected_source_size_bytes:
+                errors.append("source_size_mismatch")
+            if (
+                not isinstance(expected_source_sha256, str)
+                or re.fullmatch(r"[a-f0-9]{64}", expected_source_sha256) is None
+            ):
+                errors.append("expected_source_sha256_invalid")
+            elif isinstance(source, dict) and source.get("sha256") != expected_source_sha256:
+                errors.append("source_sha256_mismatch")
+
     version_text = data.get("blender_version") if isinstance(data, dict) else None
     version = _version_tuple(version_text) if isinstance(version_text, str) else None
     ranges = tuple(compatibility_ranges)
