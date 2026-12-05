@@ -137,7 +137,7 @@ class LibraryCatalogTests(unittest.TestCase):
             old_bytes = outside_path.read_bytes()
             updated = copy.deepcopy(self.manifest)
             updated["status"] = "validated"
-            new_text = json.dumps(updated, ensure_ascii=False, sort_keys=True, indent=2) + "\\n"
+            new_text = json.dumps(updated, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
             new_bytes = new_text.encode("utf-8")
             with self.registry._connect() as connection:
                 connection.execute(
