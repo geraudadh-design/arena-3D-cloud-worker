@@ -30,6 +30,18 @@ bpy.ops.object.light_add(type="AREA", location=(3.5, -4.0, 5.0))
 light = bpy.context.object
 light.name = "ARENA_SMOKE_LIGHT"
 
+# Include a real armature so the same fixture can exercise the RIG domain.
+bpy.ops.object.armature_add(location=(0.0, 0.0, 0.0))
+rig = bpy.context.object
+rig.name = "ARENA_SMOKE_RIG"
+rig.data.name = "ARENA_SMOKE_ARMATURE"
+bpy.ops.object.mode_set(mode="EDIT")
+root_bone = rig.data.edit_bones[0]
+root_bone.name = "ARENA_SMOKE_ROOT"
+root_bone.head = (0.0, 0.0, 0.0)
+root_bone.tail = (0.0, 0.0, 1.0)
+bpy.ops.object.mode_set(mode="OBJECT")
+
 bpy.ops.wm.save_as_mainfile(filepath=str(blend_path), compress=True)
 if not blend_path.is_file() or blend_path.stat().st_size <= 0:
     raise RuntimeError("Compressed Blender fixture was not created.")
