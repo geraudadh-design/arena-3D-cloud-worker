@@ -72,6 +72,19 @@ def _file_identity(path: str | Path, *, limit: int) -> tuple[int, str]:
     return size, digest.hexdigest()
 
 
+def _report_source_identity(report_path: str | Path) -> dict[str, Any]:
+    raw = _read_regular_file(report_path, limit=MAX_BLENDER_REPORT_BYTES)
+    data = json.loads(
+        raw.decode("utf-8", errors="strict"),
+        object_pairs_hook=_unique_object,
+        parse_constant=_reject_constant,
+    )
+    source = data.get("source") if isinstance(data, dict) else None
+    if not isinstance(source, dict):
+        raise ValueError("report_source_identity_invalid")
+    return source
+
+
 def _canonical_json(value: dict[str, Any]) -> bytes:
     return json.dumps(
         value, ensure_ascii=True, allow_nan=False, sort_keys=True,
@@ -110,6 +123,9 @@ def create_blender_inspection_attestation(
     if not report_validation.eligible:
         raise ValueError("report_invalid")
     source_size, source_sha256 = _file_identity(source_path, limit=2**63 - 1)
+    embedded_source = _report_source_identity(report_path)
+    if embedded_source != {"size_bytes": source_size, "sha256": source_sha256}:
+        raise ValueError("report_source_identity_mismatch")
     report_size, report_sha256 = _file_identity(
         report_path, limit=MAX_BLENDER_REPORT_BYTES
     )
@@ -198,6 +214,9 @@ def validate_blender_inspection_attestation(
         )
         if not report_validation.eligible:
             errors.append("report_invalid")
+        embedded_source = _report_source_identity(report_path)
+        if embedded_source != {"size_bytes": source_size, "sha256": source_sha256}:
+            errors.append("report_source_identity_mismatch")
         if source.get("size_bytes") != source_size or source.get("sha256") != source_sha256:
             errors.append("source_identity_mismatch")
         if report.get("size_bytes") != report_size or report.get("sha256") != report_sha256:
