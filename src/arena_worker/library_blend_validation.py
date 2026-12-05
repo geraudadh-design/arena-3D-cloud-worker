@@ -18,6 +18,11 @@ class BlendHeaderReport:
     pointer_bits: int | None
     byte_order: str | None
     checks: tuple[tuple[str, str, str], ...]
+    compression: str | None = None
+
+    @property
+    def inspection_required(self) -> bool:
+        return self.result == "deferred"
 
     @property
     def eligible(self) -> bool:
@@ -30,6 +35,8 @@ class BlendHeaderReport:
             "blender_version": self.blender_version,
             "pointer_bits": self.pointer_bits,
             "byte_order": self.byte_order,
+            "compression": self.compression,
+            "inspection_required": self.inspection_required,
             "checks": [
                 {"name": name, "result": result, "detail": detail}
                 for name, result, detail in self.checks
@@ -101,6 +108,17 @@ def validate_blend_header(
     if len(header) != 12:
         record("header_length", False, f"Expected 12 header bytes; found {len(header)}.")
         return BlendHeaderReport("failed", None, None, None, tuple(checks))
+
+    if header.startswith(b"\\x28\\xb5\\x2f\\xfd") or header.startswith(b"\\x1f\\x8b"):
+        compression = "zstandard" if header.startswith(b"\\x28\\xb5\\x2f\\xfd") else "gzip"
+        record(
+            "compressed_blend_signature",
+            True,
+            f"Recognized {compression}-compressed Blender signature; header-only version compatibility is deferred to isolated inspection.",
+        )
+        return BlendHeaderReport(
+            "deferred", None, None, None, tuple(checks), compression
+        )
 
     magic_ok = header[:7] == b"BLENDER"
     record("blend_magic", magic_ok, "Blender signature found." if magic_ok else "Invalid Blender signature.")
