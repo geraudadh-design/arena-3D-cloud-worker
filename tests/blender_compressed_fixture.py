@@ -45,6 +45,10 @@ bpy.ops.object.mode_set(mode="OBJECT")
 # A named collection is required by the TEMPLATE structural profile.
 template_collection = bpy.data.collections.new("ARENA_SMOKE_TEMPLATE")
 scene.collection.children.link(template_collection)
+for obj in (cube, camera, light, rig):
+    for existing_collection in list(obj.users_collection):
+        existing_collection.objects.unlink(obj)
+    template_collection.objects.link(obj)
 
 bpy.ops.wm.save_as_mainfile(filepath=str(blend_path), compress=True)
 if not blend_path.is_file() or blend_path.stat().st_size <= 0:
