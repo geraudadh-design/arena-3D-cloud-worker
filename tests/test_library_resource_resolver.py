@@ -315,5 +315,54 @@ class LibraryResourceResolverTests(unittest.TestCase):
                 self.fail("provider mismatch must not be used")
 
 
+    def test_rejects_staging_root_reached_through_symlinked_ancestor(self):
+        alias = self.base / "staging-alias"
+        alias.symlink_to(self.base, target_is_directory=True)
+        with self.assertRaises(ResourceResolutionError):
+            LibraryResourceResolver(
+                registry=self.registry,
+                storage_adapters={"local_artifact_store": self.storage},
+                environment="test",
+                staging_root=alias / "staging",
+            )
+
+    def test_final_storage_stat_failure_is_normalized_and_cleans_staging(self):
+        from arena_worker.library_storage import StorageAccessDenied
+
+        class FinalStatDenied:
+            provider = "local_artifact_store"
+            environment = "test"
+
+            def __init__(inner_self):
+                inner_self.calls = 0
+
+            def stat(inner_self, locator):
+                inner_self.calls += 1
+                if inner_self.calls == 1:
+                    return self.storage.stat(locator)
+                raise StorageAccessDenied("final stat denied")
+
+            from contextlib import contextmanager
+
+            @contextmanager
+            def open_read(inner_self, locator):
+                with self.storage.open_read(locator) as stream:
+                    import io
+                    yield io.BytesIO(stream.read())
+
+        resolver = LibraryResourceResolver(
+            registry=self.registry,
+            storage_adapters={"local_artifact_store": FinalStatDenied()},
+            environment="test",
+            staging_root=self.staging,
+            max_size_bytes=1024,
+            chunk_size=5,
+        )
+        with self.assertRaises(ResourceResolutionError):
+            with self._resolve(resolver):
+                self.fail("failed final stat must not expose staged asset")
+        self.assertEqual(list(self.staging.iterdir()), [])
+
+
 if __name__ == "__main__":
     unittest.main()
