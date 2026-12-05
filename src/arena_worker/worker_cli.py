@@ -381,9 +381,12 @@ def main() -> int:
         safe_error = "UNCLASSIFIED"
         if isinstance(exc, GatewayError):
             candidate = str(exc)
-            prefix = "TEST_GATEWAY_ROUNDTRIP_FAILED_AT_"
+            prefixes = (
+                "TEST_GATEWAY_ROUNDTRIP_FAILED_AT_",
+                "TEST_GATEWAY_FIXTURE_READBACK_FAILED_AT_",
+            )
             if (
-                candidate.startswith(prefix)
+                candidate.startswith(prefixes)
                 and candidate.isascii()
                 and len(candidate) <= 120
                 and all(char.isupper() or char.isdigit() or char == "_" for char in candidate)
