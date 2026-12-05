@@ -33,6 +33,7 @@ class LibraryValidationDispatchTests(unittest.TestCase):
         self.assertEqual(report.result, "passed")
         self.assertTrue(report.eligible)
         self.assertEqual(report.core.result, "passed")
+        self.assertEqual(report.domain_policy.result, "passed")
         self.assertIsNotNone(report.specialized)
         self.assertEqual(report.specialized.blender_version, "4.00.0")
         self.assertEqual(report.as_dict()["specialized"]["result"], "passed")
@@ -59,12 +60,28 @@ class LibraryValidationDispatchTests(unittest.TestCase):
 
     def test_non_blend_format_runs_core_only(self):
         self.path.rename(self.path.with_suffix(".png"))
+        self.manifest["id"] = "AST-000042"
+        self.manifest["domain"] = "asset"
         self.manifest["asset"]["filename"] = "surface.png"
         self.manifest["asset"]["format"] = "png"
         self.manifest["asset"]["media_type"] = "image/png"
         report = validate_library_resource(self.manifest, self.path.with_suffix(".png"), SCHEMA)
         self.assertEqual(report.result, "passed")
         self.assertIsNone(report.specialized)
+
+
+    def test_domain_policy_failure_blocks_eligibility(self):
+        self.manifest["asset"]["format"] = "png"
+        report = validate_library_resource(self.manifest, self.path, SCHEMA)
+        self.assertEqual(report.core.result, "passed")
+        self.assertEqual(report.domain_policy.result, "failed")
+        self.assertFalse(report.eligible)
+
+    def test_missing_blender_compatibility_blocks_material(self):
+        self.manifest["compatibility"] = []
+        report = validate_library_resource(self.manifest, self.path, SCHEMA)
+        self.assertEqual(report.domain_policy.result, "failed")
+        self.assertFalse(report.eligible)
 
     def test_does_not_mutate_manifest(self):
         before = copy.deepcopy(self.manifest)
