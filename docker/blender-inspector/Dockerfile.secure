@@ -5,6 +5,7 @@ FROM ${UBUNTU_BASE_IMAGE}
 
 ARG UBUNTU_BASE_IMAGE
 LABEL org.opencontainers.image.title="ARENA Blender Inspector Secure"
+LABEL org.opencontainers.image.version="1.0.0"
 LABEL org.opencontainers.image.description="Bounded, allowlisted metadata inspector"
 
 RUN printf '%s' "${UBUNTU_BASE_IMAGE}" | grep -Eq '^[^@]+@sha256:[0-9a-f]{64}$' \
