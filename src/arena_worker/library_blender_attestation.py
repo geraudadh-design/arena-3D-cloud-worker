@@ -22,11 +22,12 @@ from .library_blender_report import (
     validate_blender_inspection_report,
 )
 
-ATTESTATION_SCHEMA = "arena.blender-inspection-attestation.v1"
+ATTESTATION_SCHEMA = "arena.blender-inspection-attestation.v2"
 MAX_ATTESTATION_BYTES = 16 * 1024
 MIN_SIGNING_KEY_BYTES = 32
 _IMAGE_DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 _SHA256 = re.compile(r"[a-f0-9]{64}")
+_KEY_ID = re.compile(r"[a-f0-9]{16}")
 _RUN_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 
 
@@ -36,6 +37,7 @@ class BlenderAttestationValidation:
     eligible: bool
     attestation_sha256: str | None
     errors: tuple[str, ...]
+    key_id: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -43,6 +45,7 @@ class BlenderAttestationValidation:
             "result": self.result,
             "eligible": self.eligible,
             "attestation_sha256": self.attestation_sha256,
+            "key_id": self.key_id,
             "errors": list(self.errors),
         }
 
@@ -129,8 +132,10 @@ def create_blender_inspection_attestation(
     report_size, report_sha256 = _file_identity(
         report_path, limit=MAX_BLENDER_REPORT_BYTES
     )
+    key_id = hashlib.sha256(signing_key).hexdigest()[:16]
     payload = {
         "schema": ATTESTATION_SCHEMA,
+        "key_id": key_id,
         "source": {"size_bytes": source_size, "sha256": source_sha256},
         "report": {"size_bytes": report_size, "sha256": report_sha256},
         "inspector": {
@@ -187,11 +192,16 @@ def validate_blender_inspection_attestation(
         errors.append("attestation_algorithm_or_payload_invalid")
         payload = {}
 
-    expected_payload_keys = {"schema", "source", "report", "inspector", "run_id"}
+    expected_payload_keys = {"schema", "key_id", "source", "report", "inspector", "run_id"}
     if set(payload) != expected_payload_keys:
         errors.append("attestation_payload_fields_invalid")
     if payload.get("schema") != ATTESTATION_SCHEMA:
         errors.append("attestation_schema_invalid")
+    key_id = payload.get("key_id")
+    if not isinstance(key_id, str) or _KEY_ID.fullmatch(key_id) is None:
+        errors.append("attestation_key_id_invalid")
+    elif key_id != hashlib.sha256(signing_key).hexdigest()[:16]:
+        errors.append("key_id_mismatch")
 
     source = payload.get("source")
     report = payload.get("report")
@@ -247,4 +257,5 @@ def validate_blender_inspection_attestation(
         not errors,
         digest,
         tuple(errors),
+        key_id if isinstance(key_id, str) else None,
     )
