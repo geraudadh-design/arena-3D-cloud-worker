@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arena.invalid/schemas/blender-inspection-report-v1.schema.json",
+  "title": "ARENA Blender Inspection Report V1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "report_schema",
+    "blender_version",
+    "counts",
+    "scene_names",
+    "collection_names",
+    "object_names",
+    "object_type_counts",
+    "material_names",
+    "armatures",
+    "truncated"
+  ],
+  "properties": {
+    "report_schema": { "const": "arena.blender-inspection.v1" },
+    "blender_version": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenes", "collections", "objects", "materials", "armatures", "images", "linked_libraries"],
+      "properties": {
+        "scenes": { "$ref": "#/$defs/count" },
+        "collections": { "$ref": "#/$defs/count" },
+        "objects": { "$ref": "#/$defs/count" },
+        "materials": { "$ref": "#/$defs/count" },
+        "armatures": { "$ref": "#/$defs/count" },
+        "images": { "$ref": "#/$defs/count" },
+        "linked_libraries": { "$ref": "#/$defs/count" }
+      }
+    },
+    "scene_names": { "$ref": "#/$defs/names" },
+    "collection_names": { "$ref": "#/$defs/names" },
+    "object_names": { "$ref": "#/$defs/names" },
+    "material_names": { "$ref": "#/$defs/names" },
+    "object_type_counts": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 256 },
+      "additionalProperties": { "$ref": "#/$defs/count" }
+    },
+    "armatures": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "bone_count"],
+        "properties": {
+          "name": { "$ref": "#/$defs/name" },
+          "bone_count": { "$ref": "#/$defs/count" }
+        }
+      }
+    },
+    "truncated": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenes", "collections", "objects", "materials", "armatures"],
+      "properties": {
+        "scenes": { "type": "boolean" },
+        "collections": { "type": "boolean" },
+        "objects": { "type": "boolean" },
+        "materials": { "type": "boolean" },
+        "armatures": { "type": "boolean" }
+      }
+    }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "name": { "type": "string", "maxLength": 256 },
+    "names": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": { "$ref": "#/$defs/name" }
+    }
+  }
+}
