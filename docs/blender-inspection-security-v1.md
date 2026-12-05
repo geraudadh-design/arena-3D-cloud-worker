@@ -164,14 +164,15 @@ The inspector also records the staged input size and SHA-256 in the report. The 
 
 The inspector report now embeds the staged source byte size and SHA-256. The host-side evidence validator compares both values with independently measured staged bytes; a report cannot pass source binding merely by declaring its own hash.
 
-The new `arena_worker.library_blender_attestation` module creates a canonical JSON sidecar authenticated with HMAC-SHA256. Its signed payload binds:
+The `arena_worker.library_blender_attestation` module creates an `arena.blender-inspection-attestation.v2` canonical JSON sidecar authenticated with HMAC-SHA256. Its signed payload binds:
 - exact source byte size and SHA-256;
 - exact report byte size and SHA-256;
 - immutable Docker image ID digest;
 - inspector version;
-- GitHub workflow run ID and attempt.
+- GitHub workflow run ID and attempt;
+- a 16-hex-character key ID derived from the signing key fingerprint.
 
-The sidecar is created only by the host-side runner after the Blender container exits. The signing key is generated in host memory and is never included in the container command, environment, or mounts. Verification recomputes source and report identities, checks the expected image/inspector/run values, and compares the HMAC using constant-time comparison.
+The sidecar is created only by the host-side runner after the Blender container exits. The signing key is generated in host memory and is never included in the container command, environment, or mounts. Verification recomputes source and report identities, checks the expected image/inspector/run values, verifies the key ID against the supplied key, and compares the HMAC using constant-time comparison. The key ID is suitable for selecting a key from a future rotation-aware trust store.
 
 **Important limitation:** the current CI uses an ephemeral per-run HMAC key to test the mechanism and verifies the sidecar in the same job. This proves that the binding and tamper-detection code works; it does not provide a durable signature that can be verified after the job ends. A persistent deployment still requires an independently protected signing key, key identifier/rotation policy, trusted launcher provenance, and an explicit trust store. Until those are implemented and reviewed, the sidecar is test evidence only and does not make a user project production-eligible.
 
