@@ -47,8 +47,8 @@ print("ARENA_STAGED_INPUT_BYTES=" + str(source_size))
 print("ARENA_STAGED_INPUT_HEADER_HEX=" + header.hex())
 if not (
     header.startswith(b"BLENDER")
-    or header.startswith(b"\\x28\\xb5\\x2f\\xfd")
-    or header.startswith(b"\\x1f\\x8b")
+    or header.startswith(b"\x28\xb5\x2f\xfd")
+    or header.startswith(b"\x1f\\x8b")
 ):
     raise SystemExit("Host-staged fixture has an unsupported Blender signature.")
 
@@ -69,7 +69,7 @@ probe_result = subprocess.run(
     probe, capture_output=True, text=True, timeout=60, check=False
 )
 if probe_result.returncode != 0:
-    print((probe_result.stdout + "\\n" + probe_result.stderr)[-2000:])
+    print((probe_result.stdout + "\n" + probe_result.stderr)[-2000:])
     raise SystemExit("In-container input integrity preflight failed.")
 container_sha256 = probe_result.stdout.split()[0] if probe_result.stdout.split() else ""
 if container_sha256 != expected_sha256:
@@ -79,7 +79,7 @@ print("ARENA_CONTAINER_MOUNT_SHA256=VERIFIED")
 result = subprocess.run(argv, capture_output=True, text=True, timeout=180, check=False)
 if result.returncode != 0:
     print("BLENDER_CONTAINER_EXIT", result.returncode)
-    print((result.stdout + "\\n" + result.stderr)[-4000:])
+    print((result.stdout + "\n" + result.stderr)[-4000:])
     raise SystemExit("Isolated synthetic Blender inspection failed.")
 
 report_path = output_directory / "report.json"
