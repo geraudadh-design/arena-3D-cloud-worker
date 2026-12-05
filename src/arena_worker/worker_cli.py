@@ -198,9 +198,9 @@ def run_gateway_test_fixture_readback(gateway: DriveGatewayClient) -> dict:
     stage = "PING"
     fixture_name = "ARENA_TEST_GATEWAY_ROUNDTRIP.txt"
     expected_content = (
-        b"ARENA TEST GATEWAY ROUNDTRIP\\n"
-        b"Purpose: validate TEST-only upload and download integrity.\\n"
-        b"This harmless fixture contains no personal or production data.\\n"
+        b"ARENA TEST GATEWAY ROUNDTRIP\n"
+        b"Purpose: validate TEST-only upload and download integrity.\n"
+        b"This harmless fixture contains no personal or production data.\n"
     )
     import hashlib
 
