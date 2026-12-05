@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import stat
 from pathlib import Path
 
 
@@ -84,6 +85,16 @@ def build_blender_container_command(
 
     source = _resolved_regular_file(input_path)
     output = _resolved_output_directory(output_directory)
+    source_stat = source.stat()
+    output_stat = output.stat()
+    if (source_stat.st_uid, source_stat.st_gid) != (uid, gid):
+        raise BlenderContainerConfigError("Input must be owned by the configured container UID/GID.")
+    if not source_stat.st_mode & stat.S_IRUSR:
+        raise BlenderContainerConfigError("Input must be readable by the configured container user.")
+    if (output_stat.st_uid, output_stat.st_gid) != (uid, gid):
+        raise BlenderContainerConfigError("Output directory must be owned by the configured container UID/GID.")
+    if output_stat.st_mode & (stat.S_IWUSR | stat.S_IXUSR) != (stat.S_IWUSR | stat.S_IXUSR):
+        raise BlenderContainerConfigError("Output directory must be writable and searchable by the container user.")
     if source == output or output in source.parents:
         raise BlenderContainerConfigError("Output directory must not contain the input file.")
     if "," in str(source) or "," in str(output):
