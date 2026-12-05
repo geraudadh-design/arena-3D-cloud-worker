@@ -6,6 +6,7 @@ Blender runtime parse the project inside the disposable container.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -37,7 +38,9 @@ def _bounded_names(items: Any) -> tuple[list[str], int]:
     return names, count
 
 
-def build_allowlisted_report(bpy_module: Any) -> dict[str, Any]:
+def build_allowlisted_report(
+    bpy_module: Any, *, source_size_bytes: int, source_sha256: str
+) -> dict[str, Any]:
     scenes, scene_count = _bounded_names(bpy_module.data.scenes)
     collections, collection_count = _bounded_names(bpy_module.data.collections)
     materials, material_count = _bounded_names(bpy_module.data.materials)
@@ -66,6 +69,7 @@ def build_allowlisted_report(bpy_module: Any) -> dict[str, Any]:
 
     return {
         "report_schema": "arena.blender-inspection.v1",
+        "source": {"size_bytes": source_size_bytes, "sha256": source_sha256},
         "blender_version": _safe_name(bpy_module.app.version_string),
         "counts": {
             "scenes": scene_count,
@@ -122,6 +126,14 @@ def main() -> int:
         stage = "path_validation"
         input_path, output_path = _parse_paths(argv)
 
+        stage = "source_identity"
+        source_size_bytes = input_path.stat().st_size
+        source_digest = hashlib.sha256()
+        with input_path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                source_digest.update(chunk)
+        source_sha256 = source_digest.hexdigest()
+
         stage = "open_project"
         import bpy
         result = bpy.ops.wm.open_mainfile(
@@ -133,7 +145,11 @@ def main() -> int:
             raise RuntimeError("OPEN_NOT_FINISHED")
 
         stage = "extract_metadata"
-        report = build_allowlisted_report(bpy)
+        report = build_allowlisted_report(
+            bpy,
+            source_size_bytes=source_size_bytes,
+            source_sha256=source_sha256,
+        )
         encoded = (
             json.dumps(report, ensure_ascii=True, allow_nan=False, sort_keys=True)
             + "\n"
