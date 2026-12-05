@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .library_blender_acceptance import BlenderInspectionAcceptanceReport
+from .library_registry import LibraryRegistry, RegistryValidationError
 from .library_validation_dispatch import LibraryResourceReport
 
 
@@ -46,6 +47,7 @@ def evaluate_library_lifecycle_readiness(
     manifest: dict[str, Any],
     resource_report: LibraryResourceReport,
     *,
+    registry: LibraryRegistry | None = None,
     inspection_acceptance: BlenderInspectionAcceptanceReport | None = None,
 ) -> LifecycleReadinessReport:
     """Decide whether a resource may be proposed for draft -> validated."""
@@ -90,6 +92,51 @@ def evaluate_library_lifecycle_readiness(
         "Resource is still draft." if current_status == "draft"
         else "Only draft resources can be proposed for validation.",
     )
+
+    registry_entry = None
+    if registry is None:
+        record(
+            "registry_identity",
+            False,
+            "A read-only LibraryRegistry instance is required for lifecycle readiness.",
+        )
+    else:
+        try:
+            registry_entry = registry.get(resource_id)
+        except RegistryValidationError:
+            registry_entry = None
+        if registry_entry is None:
+            record(
+                "registry_identity",
+                False,
+                "The resource ID is not present in the SQLite registry.",
+            )
+        else:
+            identity_matches = (
+                registry_entry.resource_id == resource_id
+                and registry_entry.domain == manifest.get("domain")
+                and registry_entry.name == str(manifest.get("name", "")).strip()
+            )
+            record(
+                "registry_identity",
+                identity_matches,
+                "Registry identity matches manifest ID, domain, and name."
+                if identity_matches else "Registry identity does not match manifest metadata.",
+            )
+            record(
+                "registry_status",
+                registry_entry.status == current_status,
+                "Registry and manifest lifecycle statuses match."
+                if registry_entry.status == current_status
+                else "Registry and manifest lifecycle statuses differ.",
+            )
+            record(
+                "registry_draft",
+                registry_entry.status == "draft",
+                "Registry resource is draft."
+                if registry_entry.status == "draft"
+                else "Only draft registry resources can be proposed for validation.",
+            )
 
     asset = manifest.get("asset")
     format_value = asset.get("format") if isinstance(asset, dict) else None
