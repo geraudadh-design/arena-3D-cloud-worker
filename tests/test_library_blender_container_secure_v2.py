@@ -1,5 +1,6 @@
 """Tests for immutable local-image and registry-digest command references."""
 import hashlib
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,8 +17,9 @@ class SecureBlenderCommandV2Tests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.source = self.root / "input.blend"
         self.source.write_bytes(b"BLENDER-v500-fixture")
+        self.source.chmod(0o444)
         self.output = self.root / "output"
-        self.output.mkdir()
+        self.output.mkdir(mode=0o755)
         self.digest = hashlib.sha256(self.source.read_bytes()).hexdigest()
         self.uid = self.source.stat().st_uid
         self.gid = self.source.stat().st_gid
@@ -60,6 +62,43 @@ class SecureBlenderCommandV2Tests(unittest.TestCase):
         (self.output / "existing").write_text("keep")
         with self.assertRaises(BlenderContainerConfigError):
             self.build()
+
+    def test_rejects_writable_input(self):
+        self.source.chmod(0o644)
+        with self.assertRaises(BlenderContainerConfigError):
+            self.build()
+        self.source.chmod(0o444)
+
+    def test_rejects_hard_linked_input(self):
+        hard_link = self.root / "hard-link.blend"
+        os.link(self.source, hard_link)
+        with self.assertRaises(BlenderContainerConfigError):
+            self.build(input_path=hard_link)
+
+    def test_rejects_group_or_world_writable_output(self):
+        self.output.chmod(0o777)
+        with self.assertRaises(BlenderContainerConfigError):
+            self.build()
+        self.output.chmod(0o755)
+
+    def test_rejects_unbounded_resource_limits(self):
+        for kwargs in (
+            {"memory_limit": "64m"},
+            {"memory_limit": "17g"},
+            {"cpu_limit": "0.1"},
+            {"cpu_limit": "9"},
+        ):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(BlenderContainerConfigError):
+                    self.build(**kwargs)
+
+    def test_rejects_control_characters_in_mount_paths(self):
+        comma_output = self.root / "output,unsafe"
+        comma_output.mkdir()
+        comma_output.chmod(0o755)
+        with self.assertRaises(BlenderContainerConfigError):
+            self.build(output_directory=comma_output)
+        comma_output.rmdir()
 
     def test_rejects_wrong_owner_and_symlink(self):
         with self.assertRaises(BlenderContainerConfigError):
