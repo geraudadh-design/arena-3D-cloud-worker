@@ -179,9 +179,9 @@ class GatewayTestFixtureReadbackTests(unittest.TestCase):
     def setUp(self):
         self.gateway = Mock()
         self.content = (
-            b"ARENA TEST GATEWAY ROUNDTRIP\\n"
-            b"Purpose: validate TEST-only upload and download integrity.\\n"
-            b"This harmless fixture contains no personal or production data.\\n"
+            b"ARENA TEST GATEWAY ROUNDTRIP\n"
+            b"Purpose: validate TEST-only upload and download integrity.\n"
+            b"This harmless fixture contains no personal or production data.\n"
         )
         self.gateway.ping.return_value = {
             "ok": True, "service": "ARENA_DRIVE_GATEWAY",
