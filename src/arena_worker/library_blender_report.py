@@ -24,7 +24,6 @@ _LIST_COUNT_KEYS = {
     "collection_names": "collections",
     "object_names": "objects",
     "material_names": "materials",
-    "armatures": "armatures",
 }
 _TRUNCATED_KEYS = {"scenes", "collections", "objects", "materials", "armatures"}
 
@@ -124,6 +123,8 @@ def _validate_report(data: Any) -> list[str]:
 
     armatures = data.get("armatures")
     if isinstance(armatures, list) and len(armatures) <= MAX_REPORT_ITEMS:
+        if _is_count(counts.get("armatures")) and len(armatures) > counts["armatures"]:
+            errors.append("list_exceeds_count:armatures")
         for item in armatures:
             if (
                 not isinstance(item, dict)
@@ -139,7 +140,9 @@ def _validate_report(data: Any) -> list[str]:
     if not isinstance(truncated, dict) or set(truncated) != _TRUNCATED_KEYS:
         errors.append("truncated_fields_invalid")
     else:
-        for field, count_key in _LIST_COUNT_KEYS.items():
+        truncation_lists = dict(_LIST_COUNT_KEYS)
+        truncation_lists["armatures"] = "armatures"
+        for field, count_key in truncation_lists.items():
             values = data.get(field)
             total = counts.get(count_key)
             if (
