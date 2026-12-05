@@ -100,7 +100,7 @@ def _parse_raw_header(header: bytes) -> tuple[str, int | None, str | None, str |
             raise ValueError("Invalid legacy Blender header fields.")
         major = int(version_bytes[:1])
         minor = int(version_bytes[1:])
-        return f"{major}.{minor}.0", pointer_bits, byte_order, "legacy-12"
+        return f"{major}.{minor:02d}.0", pointer_bits, byte_order, "legacy-12"
 
     # Blender 5.0+: BLENDER + 2-digit format version + pointer + flags +
     # endian + 4-digit Blender version.
