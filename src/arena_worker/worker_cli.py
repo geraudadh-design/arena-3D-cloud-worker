@@ -125,6 +125,30 @@ def run_gateway_test_diagnostics(gateway: DriveGatewayClient) -> dict:
     file_count = sum(1 for item in entries if item.get("type") == "file")
     folder_count = sum(1 for item in entries if item.get("type") == "folder")
 
+    # Expose metadata for this one known harmless fixture only. Never return
+    # arbitrary filenames, file contents, or metadata for unrelated Drive files.
+    fixture_name = "ARENA_TEST_GATEWAY_ROUNDTRIP.txt"
+    fixture_matches = [
+        item for item in entries
+        if item.get("type") == "file" and item.get("name") == fixture_name
+    ]
+    fixture_files = []
+    for item in fixture_matches:
+        metadata = {"name": fixture_name}
+        file_id = item.get("id", item.get("fileId"))
+        file_size = item.get("size", item.get("fileSize"))
+        mime_type = item.get("mimeType")
+        modified_time = item.get("modifiedTime")
+        if isinstance(file_id, str) and file_id:
+            metadata["file_id"] = file_id
+        if type(file_size) is int and file_size >= 0:
+            metadata["file_size"] = file_size
+        if isinstance(mime_type, str) and mime_type:
+            metadata["mime_type"] = mime_type
+        if isinstance(modified_time, str) and modified_time:
+            metadata["modified_time"] = modified_time
+        fixture_files.append(metadata)
+
     return {
         "status": "COMPLETED",
         "action": "gateway_test_diagnostics",
@@ -142,6 +166,11 @@ def run_gateway_test_diagnostics(gateway: DriveGatewayClient) -> dict:
             "truncated": inventory.get("truncated", True),
             "max_depth": 2,
             "max_items": 100,
+        },
+        "known_fixture": {
+            "name": fixture_name,
+            "match_count": len(fixture_files),
+            "metadata": fixture_files,
         },
         "safety": {
             "read_only": True,
