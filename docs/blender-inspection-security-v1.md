@@ -180,7 +180,7 @@ HMAC authenticity depends on keeping the signing key secret from the inspected p
 
 ## 15. Combined inspection acceptance gate (read-only)
 
-The module `arena_worker.library_blender_acceptance` combines CORE and declaration-policy validation, report schema/source/compatibility checks, and HMAC attestation verification. It accepts only a resource that was previously marked `deferred` by the header-only dispatcher and whose exact source bytes, report bytes, image digest, inspector version, run ID, and signature all verify.
+The module `arena_worker.library_blender_acceptance` combines CORE and declaration-policy validation, report schema/source/compatibility checks, and HMAC attestation verification. It accepts a resource whose Blender header validator returned either `passed` (raw header) or `deferred` (recognized compressed header), provided the exact source bytes, report bytes, image digest, inspector version, run ID, and signature all verify.
 
 The module `arena_worker.library_blender_domain_validation` then checks minimum structure for profiled domains: at least one material for `material`, an armature containing bones for `rig`, at least one scene for `scene`, and at least one collection for `template`. A truncated rig armature list can return `deferred`; unprofiled domains remain `not_applicable`. A successful structural domain result is `DOMAIN_VALID`; a valid inspection with insufficient domain structure remains `STRUCTURE_INSPECTED`. In both cases `production_eligible` remains false. Licensing/dependency policy and any production promotion remain separate downstream decisions. These gates do not launch Blender, stage files, write the registry, change lifecycle state, access Drive, or publish assets.
 
