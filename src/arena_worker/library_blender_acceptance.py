@@ -5,12 +5,15 @@ assets, mutate lifecycle state, or declare production eligibility.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from .library_blend_validation import BlendHeaderReport
 from .library_blender_attestation import validate_blender_inspection_attestation
+from .library_blender_domain_validation import validate_blender_domain_metadata
 from .library_blender_evidence import validate_blender_inspection_evidence
 from .library_validation_dispatch import validate_library_resource
 
@@ -19,9 +22,11 @@ from .library_validation_dispatch import validate_library_resource
 class BlenderInspectionAcceptanceReport:
     status: str
     accepted: bool
+    domain_valid: bool
     production_eligible: bool
     core_result: str
     domain_result: str
+    domain_metadata_result: str | None
     report_result: str | None
     attestation_result: str | None
     blender_version: str | None
@@ -34,9 +39,11 @@ class BlenderInspectionAcceptanceReport:
             "format": "arena.blender-inspection-acceptance.v1",
             "status": self.status,
             "accepted": self.accepted,
+            "domain_valid": self.domain_valid,
             "production_eligible": self.production_eligible,
             "core_result": self.core_result,
             "domain_result": self.domain_result,
+            "domain_metadata_result": self.domain_metadata_result,
             "report_result": self.report_result,
             "attestation_result": self.attestation_result,
             "blender_version": self.blender_version,
@@ -75,7 +82,7 @@ def validate_blender_inspection_acceptance(
         )
     except (KeyError, TypeError, ValueError):
         return BlenderInspectionAcceptanceReport(
-            "BLOCKED", False, False, "failed", "failed", None, None,
+            "BLOCKED", False, False, False, "failed", "failed", None, None, None,
             None, None, None, ("manifest_or_core_validation_invalid",),
         )
 
@@ -90,7 +97,7 @@ def validate_blender_inspection_acceptance(
 
     if errors:
         return BlenderInspectionAcceptanceReport(
-            "BLOCKED", False, False, core_result, domain_result,
+            "BLOCKED", False, False, False, core_result, domain_result, None,
             None, None, None, None, None, tuple(errors),
         )
 
@@ -100,7 +107,7 @@ def validate_blender_inspection_acceptance(
         or resource.result != "deferred"
     ):
         return BlenderInspectionAcceptanceReport(
-            "BLOCKED", False, False, core_result, domain_result,
+            "BLOCKED", False, False, False, core_result, domain_result, None,
             None, None, None, None, None, ("inspection_not_deferred",),
         )
 
@@ -133,13 +140,46 @@ def validate_blender_inspection_acceptance(
     if not attestation.eligible:
         errors.extend("attestation:" + item for item in attestation.errors)
 
-    accepted = not errors
+    if errors:
+        return BlenderInspectionAcceptanceReport(
+            "BLOCKED", False, False, False, core_result, domain_result, None,
+            evidence.result, attestation.result, evidence.blender_version,
+            evidence.report_sha256, attestation.attestation_sha256, tuple(errors),
+        )
+
+    try:
+        raw_report = Path(report_path).read_bytes()
+        if hashlib.sha256(raw_report).hexdigest() != evidence.report_sha256:
+            raise ValueError("report_changed_after_validation")
+        report_data = json.loads(raw_report.decode("utf-8", errors="strict"))
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
+        return BlenderInspectionAcceptanceReport(
+            "BLOCKED", False, False, False, core_result, domain_result, None,
+            evidence.result, attestation.result, evidence.blender_version,
+            evidence.report_sha256, attestation.attestation_sha256,
+            ("report_changed_after_validation",),
+        )
+
+    domain_metadata = validate_blender_domain_metadata(manifest, report_data)
+    if domain_metadata.result == "failed":
+        errors.extend(
+            "domain_metadata:" + name
+            for name, result, _detail in domain_metadata.checks
+            if result == "failed"
+        )
+    elif domain_metadata.result == "deferred":
+        errors.append("domain_metadata:inspection_deferred")
+
+    domain_valid = domain_metadata.eligible
+    status = "DOMAIN_VALID" if domain_valid else "STRUCTURE_INSPECTED"
     return BlenderInspectionAcceptanceReport(
-        "STRUCTURE_INSPECTED" if accepted else "BLOCKED",
-        accepted,
+        status,
+        True,
+        domain_valid,
         False,
         core_result,
         domain_result,
+        domain_metadata.result,
         evidence.result,
         attestation.result,
         evidence.blender_version,
