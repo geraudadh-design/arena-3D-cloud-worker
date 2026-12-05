@@ -1,4 +1,4 @@
-"""Read-only manifest-backed ARENA catalogue."""
+"""Recoverable, read-only manifest-backed ARENA catalogue."""
 
 from __future__ import annotations
 
@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .library_lifecycle_transition import LibraryLifecycleTransitions
 from .library_manifest import ManifestValidationError, load_manifest
+from .library_registry import LibraryRegistry
 
 
 @dataclass(frozen=True)
@@ -25,31 +27,86 @@ class CatalogueEntry:
 
 
 class LibraryCatalog:
-    """Search a directory of JSON manifests without opening asset binaries.
+    """Search manifests only after lifecycle recovery and registry consistency checks.
 
-    The directory and schema path are explicit. Invalid manifests and duplicate
-    resource IDs fail the query instead of silently hiding catalogue defects.
+    The explicit SQLite registry is the journal authority. Every search first
+    recovers pending lifecycle operations, then holds a SQLite write reservation
+    while reading manifests so a concurrent transition cannot create a new
+    pending journal between the recovery check and catalogue snapshot.
+
+    A blocked journal, unresolved pending operation, invalid manifest, duplicate
+    ID, or manifest/registry mismatch fails the entire query closed. No asset
+    binary or storage locator is opened or resolved.
     """
 
-    def __init__(self, manifest_directory: str | Path, schema_path: str | Path):
+    def __init__(
+        self,
+        manifest_directory: str | Path,
+        schema_path: str | Path,
+        registry: LibraryRegistry,
+    ):
+        if not isinstance(registry, LibraryRegistry):
+            raise ManifestValidationError("A LibraryRegistry is required for lifecycle-safe catalogue access.")
         self.manifest_directory = Path(manifest_directory)
         self.schema_path = Path(schema_path)
+        self.registry = registry
+        self.lifecycle_transitions = LibraryLifecycleTransitions(registry)
 
     def _load_entries(self) -> tuple[dict[str, Any], ...]:
         if not self.manifest_directory.is_dir():
             raise ManifestValidationError("Manifest directory does not exist.")
-        manifests: list[dict[str, Any]] = []
-        seen_ids: set[str] = set()
-        for path in sorted(self.manifest_directory.glob("*.json")):
-            manifest = load_manifest(path, self.schema_path)
-            resource_id = manifest["id"]
-            if resource_id in seen_ids:
-                raise ManifestValidationError(
-                    f"Duplicate resource ID in catalogue: {resource_id}"
-                )
-            seen_ids.add(resource_id)
-            manifests.append(manifest)
-        return tuple(manifests)
+
+        # Retry a bounded number of times if a transition wins the race between
+        # recovery and acquiring the SQLite reservation. Never read through it.
+        for _attempt in range(3):
+            self.lifecycle_transitions.recover_pending()
+            with self.registry._connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                unresolved = connection.execute(
+                    "SELECT state, operation_id FROM library_lifecycle_journal "
+                    "WHERE state IN ('pending', 'blocked') ORDER BY created_at, operation_id"
+                ).fetchall()
+                blocked = [row for row in unresolved if row["state"] == "blocked"]
+                pending = [row for row in unresolved if row["state"] == "pending"]
+                if blocked:
+                    connection.rollback()
+                    raise ManifestValidationError(
+                        "Catalogue blocked by an unresolved lifecycle journal entry."
+                    )
+                if pending:
+                    connection.rollback()
+                    continue
+
+                manifests: list[dict[str, Any]] = []
+                seen_ids: set[str] = set()
+                for path in sorted(self.manifest_directory.glob("*.json")):
+                    manifest = load_manifest(path, self.schema_path)
+                    resource_id = manifest["id"]
+                    if resource_id in seen_ids:
+                        raise ManifestValidationError(
+                            f"Duplicate resource ID in catalogue: {resource_id}"
+                        )
+                    seen_ids.add(resource_id)
+
+                    row = connection.execute(
+                        "SELECT domain, name, status FROM library_resources WHERE resource_id = ?",
+                        (resource_id,),
+                    ).fetchone()
+                    if row is None or (
+                        row["domain"] != manifest["domain"]
+                        or row["name"] != manifest["name"].strip()
+                        or row["status"] != manifest["status"]
+                    ):
+                        raise ManifestValidationError(
+                            f"Manifest and SQLite registry disagree for resource: {resource_id}"
+                        )
+                    manifests.append(manifest)
+                connection.commit()
+                return tuple(manifests)
+
+        raise ManifestValidationError(
+            "Catalogue could not obtain a stable lifecycle-recovered snapshot."
+        )
 
     def search(
         self,
@@ -63,7 +120,7 @@ class LibraryCatalog:
         dependency_id: str | None = None,
         limit: int = 100,
     ) -> tuple[CatalogueEntry, ...]:
-        """Filter validated manifest metadata; never resolve storage locators."""
+        """Filter recovered manifest metadata; never resolve storage locators."""
         if query is not None and not isinstance(query, str):
             raise ManifestValidationError("Catalogue query must be text.")
         if domain is not None and not isinstance(domain, str):
