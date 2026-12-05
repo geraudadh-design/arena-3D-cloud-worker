@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0.0",
+  "id": "MAT-000042",
+  "domain": "material",
+  "name": "Neutral Studio Surface",
+  "description": "Non-production example manifest demonstrating CORE fields.",
+  "version": "1.0.0",
+  "status": "draft",
+  "asset": {
+    "filename": "neutral_studio_surface.blend",
+    "media_type": "application/octet-stream",
+    "format": "blend",
+    "size_bytes": 4096,
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "storage": {
+    "provider": "other",
+    "locator": "PRIVATE_LOCATOR_PLACEHOLDER"
+  },
+  "provenance": {
+    "source_type": "created_in_house",
+    "registered_at": "2026-12-05T00:00:00Z"
+  },
+  "licensing": {
+    "rights_status": "owned"
+  },
+  "compatibility": [
+    {
+      "application": "Blender",
+      "version_range": "4.2.x"
+    }
+  ],
+  "dependencies": [],
+  "tags": [
+    "example",
+    "material",
+    "studio"
+  ],
+  "created_at": "2026-12-05T00:00:00Z",
+  "updated_at": "2026-12-05T00:00:00Z"
+}
