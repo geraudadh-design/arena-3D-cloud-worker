@@ -9,12 +9,13 @@ import base64
 import binascii
 import hashlib
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping
 
-from .library_signing_key import SIGNING_KEY_BYTES, SigningKeyConfigurationError
+from .library_signing_key import SIGNING_KEY_BYTES
 
 KEYRING_SCHEMA = "arena.signing-keyring.v1"
 MAX_KEYRING_BYTES = 64 * 1024
@@ -102,7 +103,7 @@ def load_host_signing_keyring(
     if not isinstance(entries, list) or not entries:
         raise SigningKeyringError("keyring_keys_invalid")
 
-    source = __import__("os").environ if environ is None else environ
+    source = os.environ if environ is None else environ
     loaded: list[TrustedSigningKey] = []
     seen: set[str] = set()
     active_count = 0
@@ -114,7 +115,7 @@ def load_host_signing_keyring(
         env_name = entry["environment_variable"]
         if not isinstance(key_id, str) or _KEY_ID.fullmatch(key_id) is None or key_id in seen:
             raise SigningKeyringError("keyring_key_id_invalid_or_duplicate")
-        if status not in {"active", "verify_only"}:
+        if not isinstance(status, str) or status not in {"active", "verify_only"}:
             raise SigningKeyringError("keyring_key_status_invalid")
         if not isinstance(env_name, str) or _ENV_NAME.fullmatch(env_name) is None:
             raise SigningKeyringError("keyring_environment_variable_invalid")
