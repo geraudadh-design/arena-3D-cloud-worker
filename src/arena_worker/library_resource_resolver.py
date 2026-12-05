@@ -97,12 +97,21 @@ class LibraryResourceResolver:
         self.max_size_bytes = max_size_bytes
         self.chunk_size = chunk_size
         self.staging_root = Path(staging_root).absolute()
+        # Reject symlinks in every path component, not only at the leaf. This
+        # prevents an apparently private staging path from being reached
+        # through a redirected ancestor.
         try:
+            for component in (self.staging_root, *self.staging_root.parents):
+                component_info = component.lstat()
+                if stat.S_ISLNK(component_info.st_mode) or not stat.S_ISDIR(component_info.st_mode):
+                    raise ResourceResolutionError(
+                        "Every staging-root path component must be a real directory."
+                    )
             root_info = self.staging_root.lstat()
+        except ResourceResolutionError:
+            raise
         except OSError as exc:
             raise ResourceResolutionError("Staging root is unavailable.") from exc
-        if stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode):
-            raise ResourceResolutionError("Staging root must be an existing real directory.")
         if hasattr(os, "getuid") and root_info.st_uid != os.getuid():
             raise ResourceResolutionError("Staging root must be owned by the current user.")
         if stat.S_IMODE(root_info.st_mode) & 0o077:
@@ -192,7 +201,14 @@ class LibraryResourceResolver:
             except StorageError as exc:
                 raise ResourceResolutionError("Storage stream failed.") from exc
 
-            after = adapter.stat(locator)
+            try:
+                after = adapter.stat(locator)
+            except StorageError as exc:
+                raise ResourceResolutionError("Final storage metadata lookup failed.") from exc
+            if not isinstance(after, StorageObjectStat):
+                raise ResourceResolutionError("Storage adapter returned invalid final metadata.")
+            if not after.is_regular_file:
+                raise ResourceResolutionError("Stored object is no longer a regular file.")
             actual_hash = digest.hexdigest()
             if copied != expected_size or after.size_bytes != expected_size:
                 raise ResourceIntegrityError("Stream length or final object size differs from manifest.")
