@@ -1,8 +1,8 @@
 # ARENA Blender Resource Inspection — Security Boundary V1
 
-**Status:** design gate; not an execution authorization  
+**Status:** design gate; synthetic-fixture CI only; not authorization to inspect user-supplied projects.  
 **Scope:** requirements for any future inspection of untrusted `.blend` files.  
-**Current capability:** ARENA validates the fixed 12-byte Blender header only. It does not launch Blender or open project files.
+**Current capability:** general library validation remains header-only. A separate CI workflow builds a restricted container and opens only a generated synthetic Blender fixture. No user-supplied or production `.blend` file is opened.
 
 ## 1. Security objective
 
@@ -129,19 +129,31 @@ The initial Python policy gate is implemented in `arena_worker.library_isolation
 This is a decision gate only. It does not enforce any operating-system control, create a container, inspect mounts, remove secrets, disable network access, or launch Blender. A caller-created or self-asserted evidence object is not proof of isolation. The future runner must generate this evidence only after independently enforcing and verifying the controls. Until that trusted runner exists, no real untrusted `.blend` file may be opened by the inspection feature.
 
 
-## 11. Container command builder (implemented; execution disabled)
+## 11. Secure container command and CI execution
 
-The module `arena_worker.library_blender_container` validates a local input file, verifies its SHA-256, requires an empty existing output directory, requires a container image pinned by digest, and builds a Docker argument vector without using a shell. The generated command requests:
+The active command builder is `arena_worker.library_blender_container_secure_v2`. It validates the staged input file, verifies its SHA-256, checks input/output ownership against the configured non-root UID/GID, requires an empty output directory, and accepts only an immutable local image ID or a SHA-256 image reference. It returns an argv tuple and never invokes a shell or Docker itself.
+
+The matching runtime recipe is `docker/blender-inspector/Dockerfile.secure`. It requires a digest-pinned Ubuntu base image, installs the exact Blender 5.0.1 package version, copies the inspector as a root-owned read-only file, pre-creates fixed mount points, and runs as UID/GID 10001.
+
+The generated command requests:
 - `--network none`, read-only container root, dropped Linux capabilities, and `no-new-privileges`;
-- a non-root numeric UID/GID, PID/memory/CPU/file-descriptor limits;
-- a temporary `/tmp`, a read-only bind mount for the verified project, and a separate output mount;
-- Blender background mode with `--disable-autoexec`, invoking only the inspector script baked into the pinned image.
+- non-root UID/GID, PID/memory/CPU/file-descriptor limits, and a restricted `/tmp`;
+- a read-only bind mount for the verified input and a separate writable report directory;
+- Blender background mode, `--factory-startup`, `--disable-autoexec`, and `--python-exit-code 17`;
+- only the baked entry point `/opt/arena/blender_inspect_secure.py`.
 
-The builder never invokes Docker and does not itself prove that Docker, its daemon, the host, or the image are trustworthy. The image and inspector script have not yet been built or pinned. A dedicated disposable host with no secrets or production mounts is still required; access to a privileged Docker daemon is itself a high-trust boundary. Do not execute the generated command against untrusted projects until the image provenance, host boundary, report schema, and runtime tests have been reviewed.
+The CI runner `tests/run_blender_inspector_container.py` is the only current caller that launches Docker. It runs only against a synthetic fixture generated during the same CI job. The GitHub-hosted runner is disposable, and the workflow grants repository contents read permission only. This is useful integration evidence, but it is not a complete independent security review of the Docker daemon, host kernel, image provenance, or a production deployment. Never pass a real user project to this workflow or treat CI success as authorization to inspect arbitrary files.
 
+## 12. Allowlisted metadata inspector (synthetic fixture only)
 
-## 12. Allowlisted metadata inspector (implemented; not yet executed on untrusted files)
+The in-container entry point is `src/arena_worker/blender_inspect_secure.py`. It accepts only the fixed `/input/project.blend` and `/output/report.json` paths, rejects symlinks and pre-existing reports, and recognizes raw Blender, Zstandard-compressed, and legacy gzip signatures. Blender opens the staged project with `use_scripts=False`.
 
-The script `src/arena_worker/blender_inspect.py` is the proposed in-container entry point. It accepts only the fixed `/input/project.blend` and `/output/report.json` paths, rejects symlinks and pre-existing reports, checks the Blender file signature, opens the project with `use_scripts=False`, and emits a bounded JSON report containing only Blender version, scene/collection/object/material names and counts, object-type counts, armature names and bone counts, and image/linked-library counts. Lists are capped at 5,000 entries, names at 256 characters, and the report at 1 MiB. It does not resolve linked files or expose external paths, custom properties, script text, drivers, or handlers.
+The report contains only Blender version, scene/collection/object/material names and counts, object-type counts, armature names and bone counts, and image/linked-library counts. Lists are capped at 5,000 entries, names at 256 characters, and the report at 1 MiB. The inspector does not resolve linked files or expose external paths, custom properties, script text, drivers, or handlers.
 
-The container command now requests `--factory-startup`, `--disable-autoexec`, and `--python-exit-code 17`, and points to the inspector script baked at `/opt/arena/blender_inspect.py`. The Docker image has not yet been built; the command builder only constructs argv and never starts Docker. The inspector has unit tests using synthetic Blender-like metadata, but it has not been run against a real project file. Real project inspection remains blocked until a reviewed, digest-pinned image and disposable host isolation are available.
+The current CI workflow has successfully built the digest-pinned-base image and opened a generated synthetic scene inside the restricted container. It has not opened a real user project or any production asset. This test proves the synthetic end-to-end path works; it does not establish that every adversarial `.blend` file is safe to load.
+
+## 13. Versioned report schema and validation
+
+The exact output contract is defined in `schemas/blender-inspection-report-v1.schema.json`. The standard-library validator `arena_worker.library_blender_report` enforces the allowlisted top-level and nested fields, bounded arrays and strings, non-negative integer counts, duplicate-key rejection, strict UTF-8 JSON, a 1 MiB file limit, and cross-field count/truncation consistency. Unknown fields fail closed.
+
+The synthetic container runner validates every generated report against this contract before accepting the fixture inspection. The schema and validator do not make the source project safe; they constrain only the report accepted after the isolated process exits.
