@@ -7,6 +7,7 @@ from typing import Any, Iterable
 
 from .library_blend_validation import BlendHeaderReport, validate_blend_header
 from .library_domain_validation import DomainPolicyReport, validate_domain_declaration
+from .library_json_validation import JsonPresetReport, validate_json_preset
 from .library_validation import ValidationReport, validate_local_asset
 
 
@@ -16,7 +17,7 @@ class LibraryResourceReport:
 
     core: ValidationReport
     domain_policy: DomainPolicyReport
-    specialized: BlendHeaderReport | None
+    specialized: BlendHeaderReport | JsonPresetReport | None
     result: str
     eligible: bool
 
@@ -63,6 +64,8 @@ def validate_library_resource(
             compatibility_ranges=ranges,
             expected_pointer_bits=expected_pointer_bits,
         )
+    elif asset_format == "json" and manifest["domain"] == "preset":
+        specialized = validate_json_preset(asset_path)
 
     eligible = core.eligible and domain_policy.eligible and (
         specialized is None or specialized.eligible
