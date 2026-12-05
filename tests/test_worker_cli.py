@@ -119,6 +119,15 @@ class GatewayTestDiagnosticsTests(unittest.TestCase):
                 {"type": "folder", "name": "INBOX"},
                 {"type": "folder", "name": "OUTBOX"},
                 {"type": "folder", "name": "TEMP"},
+                {
+                    "type": "file",
+                    "name": "ARENA_TEST_GATEWAY_ROUNDTRIP.txt",
+                    "id": "known-test-file-id",
+                    "size": 151,
+                    "mimeType": "text/plain",
+                    "modifiedTime": "2026-12-05T01:00:00.000Z",
+                },
+                {"type": "file", "name": "unrelated-private-file.txt", "id": "do-not-return"},
             ],
             "truncated": False,
         }
@@ -133,6 +142,20 @@ class GatewayTestDiagnosticsTests(unittest.TestCase):
         self.assertEqual(result["status"], "COMPLETED")
         self.assertEqual(result["target"], "TEST")
         self.assertEqual(result["inventory"]["folder_count"], 3)
+        self.assertEqual(result["inventory"]["file_count"], 2)
+        self.assertEqual(result["known_fixture"]["match_count"], 1)
+        self.assertEqual(
+            result["known_fixture"]["metadata"],
+            [{
+                "name": "ARENA_TEST_GATEWAY_ROUNDTRIP.txt",
+                "file_id": "known-test-file-id",
+                "file_size": 151,
+                "mime_type": "text/plain",
+                "modified_time": "2026-12-05T01:00:00.000Z",
+            }],
+        )
+        self.assertNotIn("unrelated-private-file.txt", str(result))
+        self.assertNotIn("do-not-return", str(result))
         self.assertTrue(result["safety"]["read_only"])
         self.assertFalse(result["safety"]["file_contents_downloaded"])
         self.assertFalse(result["safety"]["files_created_or_modified"])
@@ -185,20 +208,30 @@ class GatewayTestTransferRoundtripTests(unittest.TestCase):
 
     def test_rejects_bad_upload_receipt_without_downloading(self):
         self.gateway.upload_bytes.return_value["sha256"] = "0" * 64
-        with self.assertRaisesRegex(GatewayError, "UPLOAD_RECEIPT_INVALID"):
+        with self.assertRaisesRegex(GatewayError, "FAILED_AT_UPLOAD_RECEIPT_GatewayError"):
             run_gateway_test_transfer_roundtrip(self.gateway)
         self.gateway.download_bytes.assert_not_called()
 
     def test_rejects_readback_mismatch(self):
         self.gateway.download_bytes.return_value = b"corrupted"
-        with self.assertRaisesRegex(GatewayError, "INTEGRITY_FAILED"):
+        with self.assertRaisesRegex(GatewayError, "FAILED_AT_READBACK_INTEGRITY_GatewayError"):
             run_gateway_test_transfer_roundtrip(self.gateway)
 
     def test_rejects_unexpected_gateway_version_before_upload(self):
         self.gateway.ping.return_value["version"] = "9.9.9"
-        with self.assertRaisesRegex(GatewayError, "PING_UNEXPECTED"):
+        with self.assertRaisesRegex(GatewayError, "FAILED_AT_PING_GatewayError"):
             run_gateway_test_transfer_roundtrip(self.gateway)
         self.gateway.upload_bytes.assert_not_called()
+
+    def test_reports_failed_stage_without_exposing_exception_text(self):
+        self.gateway.upload_bytes.side_effect = RuntimeError("sensitive response content")
+        with self.assertRaisesRegex(
+            GatewayError,
+            "TEST_GATEWAY_ROUNDTRIP_FAILED_AT_UPLOAD_RuntimeError",
+        ) as raised:
+            run_gateway_test_transfer_roundtrip(self.gateway)
+        self.assertNotIn("sensitive response content", str(raised.exception))
+        self.gateway.download_bytes.assert_not_called()
 
 
 if __name__ == "__main__":

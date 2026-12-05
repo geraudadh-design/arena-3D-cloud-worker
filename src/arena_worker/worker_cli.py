@@ -125,6 +125,30 @@ def run_gateway_test_diagnostics(gateway: DriveGatewayClient) -> dict:
     file_count = sum(1 for item in entries if item.get("type") == "file")
     folder_count = sum(1 for item in entries if item.get("type") == "folder")
 
+    # Expose metadata for this one known harmless fixture only. Never return
+    # arbitrary filenames, file contents, or metadata for unrelated Drive files.
+    fixture_name = "ARENA_TEST_GATEWAY_ROUNDTRIP.txt"
+    fixture_matches = [
+        item for item in entries
+        if item.get("type") == "file" and item.get("name") == fixture_name
+    ]
+    fixture_files = []
+    for item in fixture_matches:
+        metadata = {"name": fixture_name}
+        file_id = item.get("id") or item.get("fileId")
+        file_size = item.get("size") if item.get("size") is not None else item.get("fileSize")
+        mime_type = item.get("mimeType")
+        modified_time = item.get("modifiedTime")
+        if isinstance(file_id, str) and file_id:
+            metadata["file_id"] = file_id
+        if type(file_size) is int and file_size >= 0:
+            metadata["file_size"] = file_size
+        if isinstance(mime_type, str) and mime_type:
+            metadata["mime_type"] = mime_type
+        if isinstance(modified_time, str) and modified_time:
+            metadata["modified_time"] = modified_time
+        fixture_files.append(metadata)
+
     return {
         "status": "COMPLETED",
         "action": "gateway_test_diagnostics",
@@ -143,6 +167,11 @@ def run_gateway_test_diagnostics(gateway: DriveGatewayClient) -> dict:
             "max_depth": 2,
             "max_items": 100,
         },
+        "known_fixture": {
+            "name": fixture_name,
+            "match_count": len(fixture_files),
+            "metadata": fixture_files,
+        },
         "safety": {
             "read_only": True,
             "file_contents_downloaded": False,
@@ -154,35 +183,45 @@ def run_gateway_test_diagnostics(gateway: DriveGatewayClient) -> dict:
 
 def run_gateway_test_transfer_roundtrip(gateway: DriveGatewayClient) -> dict:
     """Upload one harmless fixture to the pinned TEST Drive and verify read-back."""
-    ping = gateway.ping()
-    if (
-        ping.get("ok") is not True
-        or ping.get("service") != "ARENA_DRIVE_GATEWAY"
-        or ping.get("version") != "1.2.3"
-        or ping.get("status") != "ONLINE"
-    ):
-        raise GatewayError("TEST_GATEWAY_PING_UNEXPECTED")
+    stage = "PING"
+    try:
+        ping = gateway.ping()
+        if (
+            ping.get("ok") is not True
+            or ping.get("service") != "ARENA_DRIVE_GATEWAY"
+            or ping.get("version") != "1.2.3"
+            or ping.get("status") != "ONLINE"
+        ):
+            raise GatewayError("TEST_GATEWAY_PING_UNEXPECTED")
 
-    file_name = "ARENA_TEST_GATEWAY_ROUNDTRIP.txt"
-    content = (
-        b"ARENA TEST GATEWAY ROUNDTRIP\n"
-        b"Purpose: validate TEST-only upload and download integrity.\n"
-        b"This harmless fixture contains no personal or production data.\n"
-    )
-    import hashlib
+        file_name = "ARENA_TEST_GATEWAY_ROUNDTRIP.txt"
+        content = (
+            b"ARENA TEST GATEWAY ROUNDTRIP\n"
+            b"Purpose: validate TEST-only upload and download integrity.\n"
+            b"This harmless fixture contains no personal or production data.\n"
+        )
+        import hashlib
 
-    expected_sha256 = hashlib.sha256(content).hexdigest()
-    uploaded = gateway.upload_bytes(file_name, content, "text/plain")
-    file_id = uploaded.get("fileId")
-    if not isinstance(file_id, str) or not file_id:
-        raise GatewayError("TEST_GATEWAY_UPLOAD_FILE_ID_INVALID")
-    if uploaded.get("fileSize") != len(content) or uploaded.get("sha256") != expected_sha256:
-        raise GatewayError("TEST_GATEWAY_UPLOAD_RECEIPT_INVALID")
+        expected_sha256 = hashlib.sha256(content).hexdigest()
+        stage = "UPLOAD"
+        uploaded = gateway.upload_bytes(file_name, content, "text/plain")
+        stage = "UPLOAD_RECEIPT"
+        file_id = uploaded.get("fileId")
+        if not isinstance(file_id, str) or not file_id:
+            raise GatewayError("TEST_GATEWAY_UPLOAD_FILE_ID_INVALID")
+        if uploaded.get("fileSize") != len(content) or uploaded.get("sha256") != expected_sha256:
+            raise GatewayError("TEST_GATEWAY_UPLOAD_RECEIPT_INVALID")
 
-    downloaded = gateway.download_bytes(file_id)
-    actual_sha256 = hashlib.sha256(downloaded).hexdigest()
-    if downloaded != content or actual_sha256 != expected_sha256:
-        raise GatewayError("TEST_GATEWAY_ROUNDTRIP_INTEGRITY_FAILED")
+        stage = "DOWNLOAD"
+        downloaded = gateway.download_bytes(file_id)
+        stage = "READBACK_INTEGRITY"
+        actual_sha256 = hashlib.sha256(downloaded).hexdigest()
+        if downloaded != content or actual_sha256 != expected_sha256:
+            raise GatewayError("TEST_GATEWAY_ROUNDTRIP_INTEGRITY_FAILED")
+    except Exception as exc:
+        # Report only the stage and exception class; never print response bodies,
+        # request URLs, credentials, or arbitrary exception text into Actions logs.
+        raise GatewayError(f"TEST_GATEWAY_ROUNDTRIP_FAILED_AT_{stage}_{type(exc).__name__}") from None
 
     return {
         "status": "COMPLETED",
@@ -242,11 +281,24 @@ def main() -> int:
             command_center = CommandCenterClient(WorkerConfig.from_env())
             gateway = DriveGatewayClient(GatewayConfig.from_env())
             result = MissionRunner(command_center, gateway).run_once()
-    except Exception:
+    except Exception as exc:
+        safe_error = "UNCLASSIFIED"
+        if isinstance(exc, GatewayError):
+            candidate = str(exc)
+            prefix = "TEST_GATEWAY_ROUNDTRIP_FAILED_AT_"
+            if (
+                candidate.startswith(prefix)
+                and candidate.isascii()
+                and len(candidate) <= 120
+                and all(char.isupper() or char.isdigit() or char == "_" for char in candidate)
+            ):
+                safe_error = candidate
         print(json.dumps({
             "status": "WORKER_ERROR",
             "error": "WORKER_EXECUTION_FAILED",
-        }))
+            "detail": safe_error,
+            "error_type": type(exc).__name__,
+        }, sort_keys=True))
         return 1
 
     print(json.dumps(result, sort_keys=True))
