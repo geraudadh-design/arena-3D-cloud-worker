@@ -89,11 +89,21 @@ class BlenderInspectionAcceptanceTests(unittest.TestCase):
 
     def test_accepts_verified_structure_without_production_eligibility(self):
         result = self.validate()
-        self.assertEqual(result.status, "STRUCTURE_INSPECTED")
+        self.assertEqual(result.status, "DOMAIN_VALID")
         self.assertTrue(result.accepted)
+        self.assertTrue(result.domain_valid)
         self.assertFalse(result.production_eligible)
         self.assertEqual(result.report_result, "passed")
         self.assertEqual(result.attestation_result, "passed")
+
+    def test_rig_without_armature_is_inspected_but_not_domain_valid(self):
+        self.manifest["domain"] = "rig"
+        result = self.validate()
+        self.assertEqual(result.status, "STRUCTURE_INSPECTED")
+        self.assertTrue(result.accepted)
+        self.assertFalse(result.domain_valid)
+        self.assertFalse(result.production_eligible)
+        self.assertIn("domain_metadata:armature_presence", result.errors)
 
     def test_rejects_wrong_signing_key(self):
         result = self.validate(signing_key=b"X" * 32)
