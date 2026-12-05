@@ -102,6 +102,21 @@ class LifecycleReadinessTests(unittest.TestCase):
         self.assertEqual(self.manifest["status"], "draft")
         self.assertFalse(result.as_dict()["mutation_performed"])
 
+    def test_rejects_acceptance_reused_for_another_resource_or_domain(self):
+        acceptance = self._acceptance()
+        other_id = self.registry.allocate("scene", self.manifest["name"]).resource_id
+        other_manifest = copy.deepcopy(self.manifest)
+        other_manifest["id"] = other_id
+        other_manifest["domain"] = "scene"
+        resource = validate_library_resource(other_manifest, self.asset_path, SCHEMA)
+        result = evaluate_library_lifecycle_readiness(
+            other_manifest, resource, registry=self.registry,
+            inspection_acceptance=acceptance,
+        )
+        self.assertFalse(result.eligible)
+        self.assertIn("inspection_acceptance_identity", result.errors)
+        self.assertIn("inspection_acceptance_domain", result.errors)
+
     def test_compressed_blend_without_signed_acceptance_is_blocked(self):
         resource = validate_library_resource(self.manifest, self.asset_path, SCHEMA)
         result = evaluate_library_lifecycle_readiness(self.manifest, resource, registry=self.registry)
