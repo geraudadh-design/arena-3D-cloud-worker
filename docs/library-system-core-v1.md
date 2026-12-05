@@ -85,6 +85,8 @@ At minimum, binary validation checks file presence, byte size, SHA-256, and meta
 
 The catalogue is a derived index of metadata. It is rebuildable from authoritative manifests and must not become the only copy of asset metadata. Search should support ID, name, domain, tags, status, format, compatibility, and dependency references. The initial SQLite-backed catalogue search supports exact ID, case-insensitive name substring, domain, status, and a bounded result limit. It is read-only and searches registry metadata only; it does not resolve or download binary assets. The standard-library manifest loader validates JSON entries against the CORE V1 schema subset and checks that the ID prefix matches the declared domain. It reads only the manifest and schema files; the storage locator is treated as opaque text and is never opened. The manifest-backed catalogue scans an explicitly supplied manifest directory and filters validated entries by ID/name/tag/format, domain, status, application compatibility, and dependency ID. Invalid manifests and duplicate IDs fail closed rather than disappearing silently. No binary asset is opened or resolved.
 
+The initial local validation engine accepts an explicit local file path and checks regular-file presence, byte size, SHA-256, extension/format, usage-rights status, and required dependency presence, lifecycle state, and supported SemVer constraints. It does not resolve the storage locator, access Drive, modify the file, or change the manifest lifecycle state. Supported dependency constraints are exact SemVer, `>=`, `<=`, `>`, `<`, and `*`; unsupported constraints fail closed.
+
 ## 10. Safety rules
 
 1. Never overwrite an existing source asset.
