@@ -150,3 +150,35 @@ completed lifecycle transition. Production use remains blocked until a
 separately reviewed persistence workflow can update both authoritative
 records consistently. Invalid non-object lifecycle input is reported as
 blocked rather than causing an attribute error.
+
+
+## 14. Journaled lifecycle transition — Stage 8
+
+The lifecycle writer adds a SQLite intent journal for the controlled
+`draft` to `validated` transition. It checks a caller-supplied SHA-256 of
+the manifest captured when readiness was evaluated, verifies the manifest
+and registry still identify the same draft resource, and refuses a second
+pending transition for the same resource.
+
+The writer records the intended manifest content and its before/after hashes
+in SQLite before replacing the manifest. The replacement uses a temporary
+file in the same directory, flushes and fsyncs the file, uses `os.replace`,
+and fsyncs the containing directory where supported. SQLite is finalized
+after the manifest replacement. A crash between these stores can therefore
+leave a pending journal entry, but it does not silently erase the intent.
+
+Recovery is idempotent for the two journaled file states:
+- If the manifest still matches the recorded old hash, recovery writes the
+  journaled new content and then finalizes the registry.
+- If the manifest already matches the recorded new hash, recovery only
+  finalizes the registry.
+- If the manifest matches neither hash, or the journal target hash is invalid,
+  recovery marks the operation blocked and does not overwrite the unexpected
+  file.
+
+The journal is an intent/recovery protocol, not a distributed transaction:
+SQLite and the filesystem cannot be committed atomically together. A pending
+or blocked journal must be treated as not production-ready. Recovery must run
+before lifecycle-dependent catalogue use, and callers must continue to
+revalidate resource bytes and evidence at the point of use. This stage does
+not integrate Drive, change production storage, or publish assets.
