@@ -169,6 +169,7 @@ class LibraryResourceResolver:
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
             flags |= getattr(os, "O_NOFOLLOW", 0)
             descriptor = os.open(staged_path, flags, 0o600)
+            os.fchmod(descriptor, 0o600)
             digest = hashlib.sha256()
             copied = 0
             try:
