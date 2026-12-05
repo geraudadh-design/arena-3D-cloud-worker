@@ -138,3 +138,10 @@ The module `arena_worker.library_blender_container` validates a local input file
 - Blender background mode with `--disable-autoexec`, invoking only the inspector script baked into the pinned image.
 
 The builder never invokes Docker and does not itself prove that Docker, its daemon, the host, or the image are trustworthy. The image and inspector script have not yet been built or pinned. A dedicated disposable host with no secrets or production mounts is still required; access to a privileged Docker daemon is itself a high-trust boundary. Do not execute the generated command against untrusted projects until the image provenance, host boundary, report schema, and runtime tests have been reviewed.
+
+
+## 12. Allowlisted metadata inspector (implemented; not yet executed on untrusted files)
+
+The script `src/arena_worker/blender_inspect.py` is the proposed in-container entry point. It accepts only the fixed `/input/project.blend` and `/output/report.json` paths, rejects symlinks and pre-existing reports, checks the Blender file signature, opens the project with `use_scripts=False`, and emits a bounded JSON report containing only Blender version, scene/collection/object/material names and counts, object-type counts, armature names and bone counts, and image/linked-library counts. Lists are capped at 5,000 entries, names at 256 characters, and the report at 1 MiB. It does not resolve linked files or expose external paths, custom properties, script text, drivers, or handlers.
+
+The container command now requests `--factory-startup`, `--disable-autoexec`, and `--python-exit-code 17`, and points to the inspector script baked at `/opt/arena/blender_inspect.py`. The Docker image has not yet been built; the command builder only constructs argv and never starts Docker. The inspector has unit tests using synthetic Blender-like metadata, but it has not been run against a real project file. Real project inspection remains blocked until a reviewed, digest-pinned image and disposable host isolation are available.
