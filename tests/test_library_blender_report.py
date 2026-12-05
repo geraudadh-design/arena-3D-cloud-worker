@@ -2,6 +2,7 @@
 import json
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from arena_worker.library_blender_report import (
@@ -97,6 +98,12 @@ class BlenderReportValidationTests(unittest.TestCase):
         self.path.write_bytes(b" " * (MAX_BLENDER_REPORT_BYTES + 1))
         result = validate_blender_inspection_report(self.path)
         self.assertEqual(result.result, "failed")
+        self.assertIn("report_size_limit_exceeded", result.errors)
+
+    def test_report_read_is_bounded_at_limit_plus_one(self):
+        self.path.write_bytes(b" " * (MAX_BLENDER_REPORT_BYTES + 1))
+        with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("unbounded read")):
+            result = validate_blender_inspection_report(self.path)
         self.assertIn("report_size_limit_exceeded", result.errors)
 
     def test_rejects_missing_report(self):
