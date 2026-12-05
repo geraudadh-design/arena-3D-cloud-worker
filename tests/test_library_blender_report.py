@@ -13,6 +13,7 @@ from arena_worker.library_blender_report import (
 def valid_report():
     return {
         "report_schema": "arena.blender-inspection.v1",
+        "source": {"size_bytes": 123, "sha256": "a" * 64},
         "blender_version": "5.0.1",
         "counts": {
             "scenes": 1,
@@ -53,6 +54,12 @@ class BlenderReportValidationTests(unittest.TestCase):
         result = validate_blender_inspection_report(self.path)
         self.assertEqual(result.result, "passed")
         self.assertTrue(result.eligible)
+
+    def test_rejects_invalid_source_identity(self):
+        report = valid_report()
+        report["source"]["sha256"] = "not-a-sha256"
+        self.write(report)
+        self.assertIn("source_sha256_invalid", validate_blender_inspection_report(self.path).errors)
 
     def test_rejects_unlisted_top_level_fields(self):
         report = valid_report()
