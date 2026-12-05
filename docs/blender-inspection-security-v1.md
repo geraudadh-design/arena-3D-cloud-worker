@@ -176,3 +176,12 @@ The sidecar is created only by the host-side runner after the Blender container 
 **Important limitation:** the current CI uses an ephemeral per-run HMAC key to test the mechanism and verifies the sidecar in the same job. This proves that the binding and tamper-detection code works; it does not provide a durable signature that can be verified after the job ends. A persistent deployment still requires an independently protected signing key, key identifier/rotation policy, trusted launcher provenance, and an explicit trust store. Until those are implemented and reviewed, the sidecar is test evidence only and does not make a user project production-eligible.
 
 HMAC authenticity depends on keeping the signing key secret from the inspected process. A key supplied by the project, report, or container is never trusted. A hash alone is integrity evidence, not signer authentication.
+
+
+## 15. Combined inspection acceptance gate (read-only)
+
+The module `arena_worker.library_blender_acceptance` combines CORE and domain-policy validation, report schema/source/compatibility checks, and HMAC attestation verification. It accepts only a resource that was previously marked `deferred` by the header-only dispatcher and whose exact source bytes, report bytes, image digest, inspector version, run ID, and signature all verify.
+
+A successful result is `STRUCTURE_INSPECTED`; its `production_eligible` field remains false. Domain-specific validation, licensing/dependency policy, and any production promotion remain separate downstream decisions. The gate does not launch Blender, stage files, write the registry, change lifecycle state, access Drive, or publish assets.
+
+The verifier assumes its signing key is supplied by a trusted host-side caller. The current CI key is ephemeral and is not a durable trust anchor. Persistent use still requires protected key provisioning, rotation, trusted launcher provenance, and separate security review.
