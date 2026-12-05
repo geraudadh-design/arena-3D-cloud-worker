@@ -47,8 +47,13 @@ def build_secure_blender_command(
         raise BlenderContainerConfigError("PID limit must be between 16 and 1024.")
     if not re.fullmatch(r"[1-9][0-9]*(?:m|g)", memory_limit):
         raise BlenderContainerConfigError("Invalid memory limit.")
+    memory_value = int(memory_limit[:-1]) * (1024 ** 2 if memory_limit.endswith("m") else 1024 ** 3)
+    if not 128 * 1024 ** 2 <= memory_value <= 16 * 1024 ** 3:
+        raise BlenderContainerConfigError("Memory limit must be between 128 MiB and 16 GiB.")
     if not re.fullmatch(r"[1-9][0-9]*(?:\.[0-9]+)?", cpu_limit):
         raise BlenderContainerConfigError("Invalid CPU limit.")
+    if not 0.25 <= float(cpu_limit) <= 8:
+        raise BlenderContainerConfigError("CPU limit must be between 0.25 and 8.")
 
     source_arg, output_arg = Path(input_path), Path(output_directory)
     if source_arg.is_symlink() or output_arg.is_symlink():
@@ -81,7 +86,7 @@ def build_secure_blender_command(
         raise BlenderContainerConfigError("Output must not be group- or world-writable.")
     if (
         output in source.parents
-        or any("," in str(path) or "\\n" in str(path) or "\\r" in str(path) for path in (source, output))
+        or any("," in str(path) or "\n" in str(path) or "\r" in str(path) for path in (source, output))
     ):
         raise BlenderContainerConfigError("Unsafe mount path relationship or delimiter.")
     if _sha256(source) != expected_sha256:
