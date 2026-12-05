@@ -123,7 +123,7 @@ class GatewayTestDiagnosticsTests(unittest.TestCase):
                     "type": "file",
                     "name": "ARENA_TEST_GATEWAY_ROUNDTRIP.txt",
                     "id": "known-test-file-id",
-                    "size": 147,
+                    "size": 151,
                     "mimeType": "text/plain",
                     "modifiedTime": "2026-12-05T01:00:00.000Z",
                 },
@@ -149,7 +149,7 @@ class GatewayTestDiagnosticsTests(unittest.TestCase):
             [{
                 "name": "ARENA_TEST_GATEWAY_ROUNDTRIP.txt",
                 "file_id": "known-test-file-id",
-                "file_size": 147,
+                "file_size": 151,
                 "mime_type": "text/plain",
                 "modified_time": "2026-12-05T01:00:00.000Z",
             }],
