@@ -1,0 +1,115 @@
+# ARENA Library System — CORE V1
+
+**Status:** initial architecture specification  
+**Scope:** metadata contract and governance only. This change does not connect to Drive, move assets, or change production.
+
+## 1. Purpose
+
+CORE is the common contract used by every ARENA library. It makes each reusable resource identifiable, versioned, traceable, verifiable, and searchable without relying on its filename or folder location.
+
+Google Drive remains the private source of truth for binary assets. The public worker repository stores schemas, code, tests, and non-sensitive examples only.
+
+## 2. Library domains
+
+| Domain | Prefix | Purpose |
+|---|---|---|
+| Asset | AST | General reusable source assets and 3D objects |
+| Material | MAT | Materials, shaders, and texture sets |
+| Rig | RIG | Armatures, controls, and rig definitions |
+| Scene | SCN | Environments and scene compositions |
+| Template | TPL | Reusable project structures |
+| Preset | PRE | Render, camera, color, and quality settings |
+| Audio | AUD | Music, sound effects, and voice assets |
+| Image | IMG | Still images and graphic resources |
+| Video | VID | Video resources and clips |
+
+A resource belongs to exactly one primary domain. A domain-specific extension may add metadata later, but must not redefine CORE fields.
+
+## 3. Stable identity and versions
+
+- Every resource receives one immutable ID: `<PREFIX>-<6 digit sequence>`, e.g. `MAT-000042`.
+- IDs are never reused, even after an item is retired.
+- A resource's semantic version follows MAJOR.MINOR.PATCH.
+- MAJOR: incompatible metadata or resource change.
+- MINOR: backward-compatible capability or content addition.
+- PATCH: correction that does not change the advertised interface.
+- A new binary revision creates a new resource version; it does not silently overwrite the previous binary.
+- The resource ID identifies the logical resource; the version identifies a specific revision.
+
+## 4. Lifecycle
+
+Allowed states:
+
+- `draft`: registered but not yet validated; not production-eligible.
+- `validated`: required checks passed; may be selected when compatibility matches.
+- `deprecated`: retained for existing projects, not selected for new work by default.
+- `quarantined`: integrity, safety, licensing, or compatibility concern; blocked from use.
+
+Only a validation process may move an item to `validated`. A failed integrity check must move it to `quarantined` or keep it out of the validated catalogue. Never infer validation from the presence of a file.
+
+## 5. Integrity and storage
+
+Each binary revision records:
+- original filename (display metadata only);
+- media type and file format;
+- byte size;
+- SHA-256 digest;
+- an opaque storage reference.
+
+The storage reference is an internal locator, not a public URL. Drive file IDs, folder IDs, credentials, signed URLs, and private paths must never appear in public repository examples, logs, or documentation. The worker must verify the downloaded byte count and SHA-256 before opening a resource.
+
+CORE does not authorize rename, move, delete, overwrite, upload, or publication. Those operations require separate capability design and explicit approval.
+
+## 6. Dependencies and compatibility
+
+Dependencies refer to other resource IDs and may specify a version constraint. A resource is not production-ready if a required dependency is missing, quarantined, or incompatible.
+
+Compatibility records identify the application and supported version range. For Blender resources, record the supported Blender range explicitly; do not assume compatibility from the file extension alone.
+
+## 7. Provenance and licensing
+
+Every entry records who/what supplied it, when it was registered, and the applicable license or rights status. Unknown rights are represented as `unknown`, not guessed. Items with unresolved rights must not be used in public/commercial outputs until reviewed.
+
+## 8. Validation record
+
+Validation is evidence, not a manually asserted label. Record:
+- validator name and version;
+- UTC validation timestamp;
+- result;
+- named checks and outcomes;
+- optional report reference (opaque, private locator).
+
+At minimum, binary validation checks file presence, byte size, SHA-256, and metadata/schema validity. Domain-specific validators are added by each library.
+
+## 9. Catalogue and indexing
+
+The catalogue is a derived index of metadata. It is rebuildable from authoritative manifests and must not become the only copy of asset metadata. Search should support ID, name, domain, tags, status, format, compatibility, and dependency references.
+
+## 10. Safety rules
+
+1. Never overwrite an existing source asset.
+2. Never treat a filename as identity.
+3. Never trust caller-supplied storage folder IDs.
+4. Never open a binary before integrity verification.
+5. Never use draft, quarantined, or incompatible resources in an approved production job.
+6. Keep private storage references and secrets out of Git.
+7. Keep Drive operations read-only until separately authorized.
+8. Preserve old revisions for traceability; retirement is a state change, not silent deletion.
+
+## 11. Initial implementation sequence
+
+1. Publish and test this metadata schema.
+2. Add an ID allocator that checks collisions and never reuses IDs.
+3. Add a manifest/catalogue reader and validator.
+4. Add read-only Drive metadata resolution behind the existing TEST gateway boundary.
+5. Add domain-specific validation, beginning with generic assets and Blender resources.
+6. Add controlled staging writes only after explicit approval and a separate security review.
+
+## 12. Non-goals for CORE V1
+
+- No asset upload/download implementation.
+- No Drive folder creation or migration.
+- No production credentials or endpoints.
+- No auto-publication.
+- No automatic deletion or cleanup.
+- No Blender asset processing.
