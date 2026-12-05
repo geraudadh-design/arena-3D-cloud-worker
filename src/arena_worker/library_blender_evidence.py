@@ -1,0 +1,103 @@
+"""Validate Blender inspection report evidence against manifest compatibility.
+
+This validates report bytes only. It does not launch Blender, stage assets, or
+prove that a report was produced by a trusted runner for a particular source.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Iterable
+
+from .library_blend_validation import _matches_range, _version_tuple
+from .library_blender_report import (
+    MAX_BLENDER_REPORT_BYTES,
+    _DuplicateKeyError,
+    _reject_constant,
+    _unique_object,
+    _validate_report,
+)
+
+
+@dataclass(frozen=True)
+class BlenderInspectionEvidenceReport:
+    result: str
+    eligible: bool
+    blender_version: str | None
+    report_sha256: str | None
+    byte_size: int | None
+    errors: tuple[str, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "format": "arena.blender-inspection-evidence.v1",
+            "result": self.result,
+            "eligible": self.eligible,
+            "blender_version": self.blender_version,
+            "report_sha256": self.report_sha256,
+            "byte_size": self.byte_size,
+            "errors": list(self.errors),
+        }
+
+
+def validate_blender_inspection_evidence(
+    report_path: str | Path,
+    *,
+    compatibility_ranges: Iterable[str],
+) -> BlenderInspectionEvidenceReport:
+    """Validate one report and ensure its Blender version matches allowed ranges."""
+    path = Path(report_path)
+    if path.is_symlink() or not path.is_file():
+        return BlenderInspectionEvidenceReport(
+            "failed", False, None, None, None, ("report_file_invalid",)
+        )
+
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_BLENDER_REPORT_BYTES + 1)
+    except OSError:
+        return BlenderInspectionEvidenceReport(
+            "failed", False, None, None, None, ("report_read_failed",)
+        )
+
+    size = len(raw)
+    if size > MAX_BLENDER_REPORT_BYTES:
+        return BlenderInspectionEvidenceReport(
+            "failed", False, None, hashlib.sha256(raw).hexdigest(), size,
+            ("report_size_limit_exceeded",),
+        )
+
+    try:
+        decoded = raw.decode("utf-8", errors="strict")
+        data = json.loads(
+            decoded,
+            object_pairs_hook=_unique_object,
+            parse_constant=_reject_constant,
+        )
+    except (UnicodeError, json.JSONDecodeError, _DuplicateKeyError, ValueError):
+        return BlenderInspectionEvidenceReport(
+            "failed", False, None, hashlib.sha256(raw).hexdigest(), size,
+            ("report_json_invalid",),
+        )
+
+    errors = list(_validate_report(data))
+    version_text = data.get("blender_version") if isinstance(data, dict) else None
+    version = _version_tuple(version_text) if isinstance(version_text, str) else None
+    ranges = tuple(compatibility_ranges)
+
+    if not ranges:
+        errors.append("blender_compatibility_not_declared")
+    elif version is None or not any(_matches_range(version, item) for item in ranges):
+        errors.append("blender_version_outside_declared_ranges")
+
+    digest = hashlib.sha256(raw).hexdigest()
+    return BlenderInspectionEvidenceReport(
+        "passed" if not errors else "failed",
+        not errors,
+        version_text if isinstance(version_text, str) else None,
+        digest,
+        size,
+        tuple(errors),
+    )
