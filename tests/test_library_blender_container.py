@@ -32,8 +32,8 @@ class BlenderContainerCommandTests(unittest.TestCase):
             "expected_sha256": self.digest,
             "output_directory": self.output,
             "image_digest": IMAGE,
-            "uid": 10001,
-            "gid": 10001,
+            "uid": self.input.stat().st_uid,
+            "gid": self.input.stat().st_gid,
         }
         values.update(overrides)
         return build_blender_container_command(**values)
@@ -72,6 +72,12 @@ class BlenderContainerCommandTests(unittest.TestCase):
         link.symlink_to(self.input)
         with self.assertRaises(BlenderContainerConfigError):
             self.build(input_path=link)
+
+    def test_mount_ownership_must_match_container_identity(self):
+        with self.assertRaises(BlenderContainerConfigError):
+            self.build(uid=self.input.stat().st_uid + 1)
+        with self.assertRaises(BlenderContainerConfigError):
+            self.build(gid=self.output.stat().st_gid + 1)
 
     def test_invalid_identity_and_limits_are_rejected(self):
         for kwargs in (
