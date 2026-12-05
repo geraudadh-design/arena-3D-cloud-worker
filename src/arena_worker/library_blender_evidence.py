@@ -95,7 +95,9 @@ def validate_blender_inspection_evidence(
     expected_identity_supplied = (
         expected_source_size_bytes is not None or expected_source_sha256 is not None
     )
-    if expected_identity_supplied:
+    if not expected_identity_supplied:
+        errors.append("expected_source_identity_required")
+    else:
         if expected_source_size_bytes is None or expected_source_sha256 is None:
             errors.append("expected_source_identity_incomplete")
         else:
