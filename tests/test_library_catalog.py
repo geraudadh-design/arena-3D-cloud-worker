@@ -85,7 +85,6 @@ class LibraryCatalogTests(unittest.TestCase):
 
     def test_duplicate_ids_fail_closed(self):
         duplicate = copy.deepcopy(self.manifest)
-        duplicate["name"] = "Duplicate identity"
         self._write("duplicate.json", duplicate)
         with self.assertRaisesRegex(ManifestValidationError, "Duplicate resource ID"):
             self.catalog.search()
