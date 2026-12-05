@@ -1,7 +1,8 @@
-"""Validate Blender inspection report evidence against manifest compatibility.
+"""Validate Blender inspection report schema, compatibility, and source binding.
 
-This validates report bytes only. It does not launch Blender, stage assets, or
-prove that a report was produced by a trusted runner for a particular source.
+This does not launch Blender, stage assets, or prove the identity of the runner.
+When expected source values are supplied, it checks that the report names those
+exact bytes by size and SHA-256.
 """
 from __future__ import annotations
 
@@ -30,6 +31,8 @@ class BlenderInspectionEvidenceReport:
     report_sha256: str | None
     byte_size: int | None
     errors: tuple[str, ...]
+    source_size_bytes: int | None = None
+    source_sha256: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -39,6 +42,8 @@ class BlenderInspectionEvidenceReport:
             "blender_version": self.blender_version,
             "report_sha256": self.report_sha256,
             "byte_size": self.byte_size,
+            "source_size_bytes": self.source_size_bytes,
+            "source_sha256": self.source_sha256,
             "errors": list(self.errors),
         }
 
@@ -120,6 +125,8 @@ def validate_blender_inspection_evidence(
         errors.append("blender_version_outside_declared_ranges")
 
     digest = hashlib.sha256(raw).hexdigest()
+    source_size = source.get("size_bytes") if isinstance(source, dict) else None
+    source_sha256 = source.get("sha256") if isinstance(source, dict) else None
     return BlenderInspectionEvidenceReport(
         "passed" if not errors else "failed",
         not errors,
@@ -127,4 +134,6 @@ def validate_blender_inspection_evidence(
         digest,
         size,
         tuple(errors),
+        source_size if isinstance(source_size, int) and not isinstance(source_size, bool) else None,
+        source_sha256 if isinstance(source_sha256, str) else None,
     )
