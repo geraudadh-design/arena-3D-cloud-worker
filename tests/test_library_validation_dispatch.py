@@ -87,6 +87,40 @@ class LibraryValidationDispatchTests(unittest.TestCase):
         self.assertEqual(report.domain_policy.result, "failed")
         self.assertFalse(report.eligible)
 
+
+    def test_dispatches_json_preset_content_validation(self):
+        json_path = self.path.with_suffix(".json")
+        payload = b'{"render":{"samples":64}}'
+        json_path.write_bytes(payload)
+        self.manifest["id"] = "PRE-000042"
+        self.manifest["domain"] = "preset"
+        self.manifest["asset"]["filename"] = "surface.json"
+        self.manifest["asset"]["format"] = "json"
+        self.manifest["asset"]["media_type"] = "application/json"
+        self.manifest["asset"]["size_bytes"] = len(payload)
+        self.manifest["asset"]["sha256"] = hashlib.sha256(payload).hexdigest()
+        self.manifest["compatibility"] = []
+        report = validate_library_resource(self.manifest, json_path, SCHEMA)
+        self.assertEqual(report.result, "passed")
+        self.assertEqual(report.specialized.as_dict()["format"], "json")
+
+    def test_rejects_invalid_json_preset_content(self):
+        json_path = self.path.with_suffix(".json")
+        payload = b'{"render":'
+        json_path.write_bytes(payload)
+        self.manifest["id"] = "PRE-000042"
+        self.manifest["domain"] = "preset"
+        self.manifest["asset"]["filename"] = "surface.json"
+        self.manifest["asset"]["format"] = "json"
+        self.manifest["asset"]["media_type"] = "application/json"
+        self.manifest["asset"]["size_bytes"] = len(payload)
+        self.manifest["asset"]["sha256"] = hashlib.sha256(payload).hexdigest()
+        self.manifest["compatibility"] = []
+        report = validate_library_resource(self.manifest, json_path, SCHEMA)
+        self.assertEqual(report.core.result, "passed")
+        self.assertEqual(report.specialized.result, "failed")
+        self.assertFalse(report.eligible)
+
     def test_does_not_mutate_manifest(self):
         before = copy.deepcopy(self.manifest)
         validate_library_resource(self.manifest, self.path, SCHEMA)
