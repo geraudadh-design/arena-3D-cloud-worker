@@ -1,6 +1,7 @@
 """Run synthetic Blender inspection and authenticate its host-side evidence."""
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -144,50 +145,45 @@ print("ARENA_BLENDER_CONTAINER_REPORT_BYTES=" + str(report_path.stat().st_size))
 print("ARENA_BLENDER_ATTESTATION=HMAC_VERIFIED")
 print("ARENA_BLENDER_ATTESTATION_BYTES=" + str(attestation_path.stat().st_size))
 
-# End-to-end read-only lifecycle check using only this synthetic CI fixture.
+# End-to-end read-only lifecycle matrix using only this synthetic CI fixture.
 repository_root = Path(__file__).resolve().parents[1]
 schema = json.loads((repository_root / "schemas/library-entry-v1.schema.json").read_text(encoding="utf-8"))
-manifest = json.loads((repository_root / "examples/library-entry-example.json").read_text(encoding="utf-8"))
-manifest["asset"]["size_bytes"] = source_size
-manifest["asset"]["sha256"] = expected_sha256
-manifest["compatibility"] = [{"application": "Blender", "version_range": "5.0.x"}]
-manifest["status"] = "draft"
+example_manifest = json.loads((repository_root / "examples/library-entry-example.json").read_text(encoding="utf-8"))
 
 with tempfile.TemporaryDirectory(prefix="arena-readiness-ci-") as temporary_directory:
     registry = LibraryRegistry(Path(temporary_directory) / "registry.sqlite")
-    identity = registry.allocate(manifest["domain"], manifest["name"])
-    manifest["id"] = identity.resource_id
+    for domain in ("material", "rig", "scene", "template"):
+        manifest = copy.deepcopy(example_manifest)
+        manifest["domain"] = domain
+        manifest["asset"]["size_bytes"] = source_size
+        manifest["asset"]["sha256"] = expected_sha256
+        manifest["compatibility"] = [{"application": "Blender", "version_range": "5.0.x"}]
+        manifest["status"] = "draft"
+        identity = registry.allocate(domain, manifest["name"] + " CI fixture")
+        manifest["id"] = identity.resource_id
 
-    resource_report = validate_library_resource(manifest, input_path, schema)
-    if resource_report.result != "deferred":
-        raise SystemExit("Compressed synthetic Blender resource was not safely deferred by CORE.")
+        resource_report = validate_library_resource(manifest, input_path, schema)
+        if resource_report.result != "deferred":
+            raise SystemExit("Compressed synthetic Blender resource was not safely deferred for " + domain)
 
-    acceptance = validate_blender_inspection_acceptance(
-        manifest,
-        input_path,
-        report_path,
-        attestation_path,
-        schema,
-        image_digest=image_ref,
-        inspector_version=inspector_version,
-        run_id=run_id,
-        signing_key=ephemeral_signing_key,
-    )
-    if acceptance.status != "DOMAIN_VALID" or not acceptance.accepted:
-        raise SystemExit("Synthetic Blender inspection did not reach DOMAIN_VALID: " + ",".join(acceptance.errors))
+        acceptance = validate_blender_inspection_acceptance(
+            manifest, input_path, report_path, attestation_path, schema,
+            image_digest=image_ref, inspector_version=inspector_version,
+            run_id=run_id, signing_key=ephemeral_signing_key,
+        )
+        if acceptance.status != "DOMAIN_VALID" or not acceptance.accepted:
+            raise SystemExit("Synthetic Blender domain inspection failed for " + domain + ": " + ",".join(acceptance.errors))
 
-    readiness = evaluate_library_lifecycle_readiness(
-        manifest,
-        resource_report,
-        registry=registry,
-        inspection_acceptance=acceptance,
-    )
-    if not readiness.eligible or readiness.proposed_status != "validated":
-        raise SystemExit("Synthetic resource did not reach lifecycle readiness: " + ",".join(readiness.errors))
+        readiness = evaluate_library_lifecycle_readiness(
+            manifest, resource_report, registry=registry, inspection_acceptance=acceptance,
+        )
+        if not readiness.eligible or readiness.proposed_status != "validated":
+            raise SystemExit("Synthetic lifecycle readiness failed for " + domain + ": " + ",".join(readiness.errors))
 
-    stored = registry.get(manifest["id"])
-    if stored is None or stored.status != "draft":
-        raise SystemExit("Read-only lifecycle evaluation changed the SQLite registry status.")
+        stored = registry.get(manifest["id"])
+        if stored is None or stored.status != "draft":
+            raise SystemExit("Read-only lifecycle evaluation changed SQLite status for " + domain)
+        print("ARENA_DOMAIN_" + domain.upper() + "=PASS")
 
 print("ARENA_LIFECYCLE_READINESS=READY")
 print("ARENA_LIFECYCLE_PROPOSED_STATUS=validated")
