@@ -14,11 +14,11 @@ from typing import Any
 
 INPUT_PATH = Path("/input/project.blend")
 OUTPUT_PATH = Path("/output/report.json")
-FIXED_ARGUMENTS = {str(INPUT_PATH), str(OUTPUT_PATH)}
 BLENDER_MAGIC = b"BLENDER"
 ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 GZIP_MAGIC = b"\x1f\x8b"
 MAX_REPORT_BYTES = 1024 * 1024
+MAX_INPUT_BYTES = 2 * 1024 * 1024 * 1024
 MAX_ITEMS_PER_GROUP = 5000
 MAX_NAME_LENGTH = 256
 
@@ -104,8 +104,13 @@ def _parse_paths(argv: list[str]) -> tuple[Path, Path]:
         raise ValueError("PATHS_NOT_FIXED")
     if input_path.is_symlink() or output_path.is_symlink():
         raise ValueError("SYMLINK")
-    if not input_path.is_file() or input_path.stat().st_size < 12:
-        raise ValueError("INPUT_MISSING_OR_SMALL")
+    if not input_path.is_file():
+        raise ValueError("INPUT_MISSING")
+    input_size = input_path.stat().st_size
+    if input_size < 12:
+        raise ValueError("INPUT_TOO_SMALL")
+    if input_size > MAX_INPUT_BYTES:
+        raise ValueError("INPUT_TOO_LARGE")
     if output_path.exists() or not output_path.parent.is_dir():
         raise ValueError("OUTPUT_INVALID")
     with input_path.open("rb") as stream:
@@ -122,9 +127,12 @@ def _parse_paths(argv: list[str]) -> tuple[Path, Path]:
 def main() -> int:
     stage = "arguments"
     try:
-        argv = [argument for argument in sys.argv if argument in FIXED_ARGUMENTS]
+        stage = "argument_validation"
+        if sys.argv.count("--") != 1:
+            raise ValueError("ARGUMENT_SEPARATOR_INVALID")
+        separator = sys.argv.index("--")
         stage = "path_validation"
-        input_path, output_path = _parse_paths(argv)
+        input_path, output_path = _parse_paths(sys.argv[separator + 1 :])
 
         stage = "source_identity"
         source_size_bytes = input_path.stat().st_size
