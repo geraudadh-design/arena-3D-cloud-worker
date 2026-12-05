@@ -7,6 +7,8 @@ import re
 import stat
 from pathlib import Path
 
+from .library_blender_limits import MAX_BLEND_INPUT_BYTES
+
 
 class BlenderContainerConfigError(ValueError):
     pass
@@ -150,6 +152,8 @@ def build_secure_blender_command(
     if not output.is_dir() or any(output.iterdir()):
         raise BlenderContainerConfigError("Output must be an existing empty directory.")
     source_stat, output_stat = source.stat(), output.stat()
+    if source_stat.st_size > MAX_BLEND_INPUT_BYTES:
+        raise BlenderContainerConfigError("Input exceeds the configured Blender inspection size limit.")
     if (source_stat.st_uid, source_stat.st_gid) != (uid, gid):
         raise BlenderContainerConfigError("Input owner must match container UID/GID.")
     source_mode = stat.S_IMODE(source_stat.st_mode)
