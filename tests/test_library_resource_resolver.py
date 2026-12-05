@@ -209,5 +209,111 @@ class LibraryResourceResolverTests(unittest.TestCase):
             )
 
 
+    def test_rejects_stream_that_grows_beyond_manifest_and_cleans_staging(self):
+        class GrowingStorage:
+            provider = "local_artifact_store"
+            environment = "test"
+
+            def stat(inner_self, locator):
+                return self.storage.stat(locator)
+
+            from contextlib import contextmanager
+
+            @contextmanager
+            def open_read(inner_self, locator):
+                import io
+                yield io.BytesIO(self.payload + b"extra")
+
+        resolver = LibraryResourceResolver(
+            registry=self.registry,
+            storage_adapters={"local_artifact_store": GrowingStorage()},
+            environment="test",
+            staging_root=self.staging,
+            max_size_bytes=1024,
+            chunk_size=5,
+        )
+        with self.assertRaises(ResourceTooLarge):
+            with self._resolve(resolver):
+                self.fail("grown stream must not be exposed")
+        self.assertEqual(list(self.staging.iterdir()), [])
+
+    def test_storage_access_error_does_not_leave_staged_file(self):
+        from arena_worker.library_storage import StorageAccessDenied
+
+        class DeniedStorage:
+            provider = "local_artifact_store"
+            environment = "test"
+
+            def stat(inner_self, locator):
+                return self.storage.stat(locator)
+
+            from contextlib import contextmanager
+
+            @contextmanager
+            def open_read(inner_self, locator):
+                raise StorageAccessDenied("fixture denied")
+                yield
+
+        resolver = LibraryResourceResolver(
+            registry=self.registry,
+            storage_adapters={"local_artifact_store": DeniedStorage()},
+            environment="test",
+            staging_root=self.staging,
+            max_size_bytes=1024,
+            chunk_size=5,
+        )
+        with self.assertRaises(ResourceResolutionError):
+            with self._resolve(resolver):
+                self.fail("inaccessible storage must not be exposed")
+        self.assertEqual(list(self.staging.iterdir()), [])
+
+    def test_rejects_same_size_modified_object_by_hash(self):
+        class ModifiedStorage:
+            provider = "local_artifact_store"
+            environment = "test"
+
+            def stat(inner_self, locator):
+                return StorageObjectStat(size_bytes=len(self.payload), is_regular_file=True)
+
+            from contextlib import contextmanager
+
+            @contextmanager
+            def open_read(inner_self, locator):
+                import io
+                changed = b"X" + self.payload[1:]
+                yield io.BytesIO(changed)
+
+        resolver = LibraryResourceResolver(
+            registry=self.registry,
+            storage_adapters={"local_artifact_store": ModifiedStorage()},
+            environment="test",
+            staging_root=self.staging,
+            max_size_bytes=1024,
+            chunk_size=5,
+        )
+        with self.assertRaises(ResourceIntegrityError):
+            with self._resolve(resolver):
+                self.fail("same-size modified object must not be exposed")
+        self.assertEqual(list(self.staging.iterdir()), [])
+
+    def test_rejects_adapter_with_wrong_provider_identity(self):
+        class WrongProvider:
+            provider = "google_drive"
+            environment = "test"
+
+            def stat(inner_self, locator):
+                return self.storage.stat(locator)
+
+        resolver = LibraryResourceResolver(
+            registry=self.registry,
+            storage_adapters={"local_artifact_store": WrongProvider()},
+            environment="test",
+            staging_root=self.staging,
+        )
+        with self.assertRaises(ResourceProviderError):
+            with self._resolve(resolver):
+                self.fail("provider mismatch must not be used")
+
+
 if __name__ == "__main__":
     unittest.main()
