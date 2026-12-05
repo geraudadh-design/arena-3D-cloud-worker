@@ -83,7 +83,7 @@ At minimum, binary validation checks file presence, byte size, SHA-256, and meta
 
 ## 9. Catalogue and indexing
 
-The catalogue is a derived index of metadata. It is rebuildable from authoritative manifests and must not become the only copy of asset metadata. Search should support ID, name, domain, tags, status, format, compatibility, and dependency references. The initial SQLite-backed catalogue search supports exact ID, case-insensitive name substring, domain, status, and a bounded result limit. It is read-only and searches registry metadata only; it does not resolve or download binary assets. The standard-library manifest loader validates JSON entries against the CORE V1 schema subset and checks that the ID prefix matches the declared domain. It reads only the manifest and schema files; the storage locator is treated as opaque text and is never opened. Tags, format, compatibility, and dependency search become available when those manifest fields are indexed.
+The catalogue is a derived index of metadata. It is rebuildable from authoritative manifests and must not become the only copy of asset metadata. Search should support ID, name, domain, tags, status, format, compatibility, and dependency references. The initial SQLite-backed catalogue search supports exact ID, case-insensitive name substring, domain, status, and a bounded result limit. It is read-only and searches registry metadata only; it does not resolve or download binary assets. The standard-library manifest loader validates JSON entries against the CORE V1 schema subset and checks that the ID prefix matches the declared domain. It reads only the manifest and schema files; the storage locator is treated as opaque text and is never opened. The manifest-backed catalogue scans an explicitly supplied manifest directory and filters validated entries by ID/name/tag/format, domain, status, application compatibility, and dependency ID. Invalid manifests and duplicate IDs fail closed rather than disappearing silently. No binary asset is opened or resolved.
 
 ## 10. Safety rules
 
@@ -100,7 +100,7 @@ The catalogue is a derived index of metadata. It is rebuildable from authoritati
 
 1. Publish and test this metadata schema.
 2. Add an ID allocator that checks collisions and never reuses IDs.
-3. Add read-only registry catalogue search and a schema-driven, standard-library manifest loader.
+3. Add read-only registry catalogue search, a schema-driven standard-library manifest loader, and manifest-backed catalogue filters.
 4. Add read-only Drive metadata resolution behind the existing TEST gateway boundary.
 5. Add domain-specific validation, beginning with generic assets and Blender resources.
 6. Add controlled staging writes only after explicit approval and a separate security review.
