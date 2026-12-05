@@ -159,7 +159,8 @@ with tempfile.TemporaryDirectory(prefix="arena-readiness-ci-") as temporary_dire
         manifest["asset"]["sha256"] = expected_sha256
         manifest["compatibility"] = [{"application": "Blender", "version_range": "5.0.x"}]
         manifest["status"] = "draft"
-        identity = registry.allocate(domain, manifest["name"] + " CI fixture")
+        manifest["name"] = manifest["name"] + " CI fixture"
+        identity = registry.allocate(domain, manifest["name"])
         manifest["id"] = identity.resource_id
 
         resource_report = validate_library_resource(manifest, input_path, schema)
