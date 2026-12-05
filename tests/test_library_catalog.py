@@ -1,6 +1,7 @@
 """Tests for the manifest-backed read-only ARENA catalogue."""
 
 import copy
+import hashlib
 import json
 import tempfile
 import unittest
@@ -8,6 +9,7 @@ from pathlib import Path
 
 from arena_worker.library_catalog import LibraryCatalog
 from arena_worker.library_manifest import ManifestValidationError
+from arena_worker.library_registry import LibraryRegistry
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,7 +50,7 @@ class LibraryCatalogTests(unittest.TestCase):
             tag="STUDIO",
             application="blender",
         )
-        self.assertEqual([entry.resource_id for entry in results], ["MAT-000042"])
+        self.assertEqual([entry.resource_id for entry in results], [self.manifest["id"]])
         self.assertEqual(self.catalog.search(domain="scene"), ())
 
     def test_search_can_filter_dependency_references(self):
@@ -57,7 +59,7 @@ class LibraryCatalogTests(unittest.TestCase):
         dependent["name"] = "Studio prop"
         dependent["id"] = self.registry.allocate("asset", dependent["name"]).resource_id
         dependent["dependencies"] = [{
-            "resource_id": "MAT-000042",
+            "resource_id": self.manifest["id"],
             "version_constraint": ">=1.0.0",
             "required": True,
         }]
@@ -96,7 +98,7 @@ class LibraryCatalogTests(unittest.TestCase):
             self.catalog.search()
 
     def test_missing_manifest_directory_is_rejected(self):
-        missing = LibraryCatalog(self.directory / "missing", SCHEMA_PATH)
+        missing = LibraryCatalog(self.directory / "missing", SCHEMA_PATH, self.registry)
         with self.assertRaises(ManifestValidationError):
             missing.search()
 
@@ -104,7 +106,7 @@ class LibraryCatalogTests(unittest.TestCase):
         old_bytes = (self.directory / "entry-one.json").read_bytes()
         updated = copy.deepcopy(self.manifest)
         updated["status"] = "validated"
-        new_text = json.dumps(updated, ensure_ascii=False, sort_keys=True, indent=2) + "\\n"
+        new_text = json.dumps(updated, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
         new_bytes = new_text.encode("utf-8")
         with self.registry._connect() as connection:
             connection.execute(
