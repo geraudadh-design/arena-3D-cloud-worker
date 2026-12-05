@@ -158,3 +158,21 @@ The current CI workflow has successfully built the digest-pinned-base image and 
 The exact output contract is defined in `schemas/blender-inspection-report-v1.schema.json`. The standard-library validator `arena_worker.library_blender_report` enforces the allowlisted top-level and nested fields, bounded arrays and strings, non-negative integer counts, duplicate-key rejection, strict UTF-8 JSON, a 1 MiB file limit, and cross-field count/truncation consistency. Unknown fields fail closed.
 
 The inspector also records the staged input size and SHA-256 in the report. The evidence validator checks those values against the host-staged file identity, as well as the declared Blender compatibility range. The synthetic container runner verifies the input hash inside the container before inspection and then requires the returned report to match the same size and SHA-256. This binds the report to the exact fixture bytes; it does not prove runner provenance or make the source project safe.
+
+
+## 14. Signed inspection evidence binding (synthetic CI only)
+
+The inspector report now embeds the staged source byte size and SHA-256. The host-side evidence validator compares both values with independently measured staged bytes; a report cannot pass source binding merely by declaring its own hash.
+
+The new `arena_worker.library_blender_attestation` module creates a canonical JSON sidecar authenticated with HMAC-SHA256. Its signed payload binds:
+- exact source byte size and SHA-256;
+- exact report byte size and SHA-256;
+- immutable Docker image ID digest;
+- inspector version;
+- GitHub workflow run ID and attempt.
+
+The sidecar is created only by the host-side runner after the Blender container exits. The signing key is generated in host memory and is never included in the container command, environment, or mounts. Verification recomputes source and report identities, checks the expected image/inspector/run values, and compares the HMAC using constant-time comparison.
+
+**Important limitation:** the current CI uses an ephemeral per-run HMAC key to test the mechanism and verifies the sidecar in the same job. This proves that the binding and tamper-detection code works; it does not provide a durable signature that can be verified after the job ends. A persistent deployment still requires an independently protected signing key, key identifier/rotation policy, trusted launcher provenance, and an explicit trust store. Until those are implemented and reviewed, the sidecar is test evidence only and does not make a user project production-eligible.
+
+HMAC authenticity depends on keeping the signing key secret from the inspected process. A key supplied by the project, report, or container is never trusted. A hash alone is integrity evidence, not signer authentication.
