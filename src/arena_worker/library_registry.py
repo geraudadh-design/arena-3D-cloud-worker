@@ -246,11 +246,11 @@ class LibraryRegistry:
             parameters.append(status)
         if query:
             escaped = (
-                query.replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_")
+                query.replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_")
             )
-            clauses.append("(resource_id = ? COLLATE NOCASE OR name LIKE ? ESCAPE '\\\\' COLLATE NOCASE)")
+            clauses.append("(resource_id = ? COLLATE NOCASE OR name LIKE ? ESCAPE '!' COLLATE NOCASE)")
             parameters.extend((query, f"%{escaped}%"))
 
         sql = (
