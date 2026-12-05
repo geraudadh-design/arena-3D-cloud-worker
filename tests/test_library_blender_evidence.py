@@ -10,6 +10,7 @@ from arena_worker.library_blender_evidence import validate_blender_inspection_ev
 def valid_report(version="5.0.1"):
     return {
         "report_schema": "arena.blender-inspection.v1",
+        "source": {"size_bytes": 123, "sha256": "a" * 64},
         "blender_version": version,
         "counts": {
             "scenes": 1, "collections": 1, "objects": 2, "materials": 1,
@@ -46,6 +47,36 @@ class BlenderInspectionEvidenceTests(unittest.TestCase):
         self.assertEqual(result.result, "passed")
         self.assertEqual(result.blender_version, "5.0.1")
         self.assertEqual(len(result.report_sha256), 64)
+
+    def test_accepts_matching_source_identity(self):
+        self.write(valid_report())
+        result = validate_blender_inspection_evidence(
+            self.path,
+            compatibility_ranges=("5.0.x",),
+            expected_source_size_bytes=123,
+            expected_source_sha256="a" * 64,
+        )
+        self.assertTrue(result.eligible)
+
+    def test_rejects_source_size_mismatch(self):
+        self.write(valid_report())
+        result = validate_blender_inspection_evidence(
+            self.path,
+            compatibility_ranges=("5.0.x",),
+            expected_source_size_bytes=124,
+            expected_source_sha256="a" * 64,
+        )
+        self.assertIn("source_size_mismatch", result.errors)
+
+    def test_rejects_source_sha256_mismatch(self):
+        self.write(valid_report())
+        result = validate_blender_inspection_evidence(
+            self.path,
+            compatibility_ranges=("5.0.x",),
+            expected_source_size_bytes=123,
+            expected_source_sha256="b" * 64,
+        )
+        self.assertIn("source_sha256_mismatch", result.errors)
 
     def test_rejects_version_outside_declared_range(self):
         self.write(valid_report("5.1.0"))
