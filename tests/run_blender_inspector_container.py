@@ -112,7 +112,7 @@ report = json.loads(report_path.read_text(encoding="utf-8"))
 expected_names = {"ARENA_SMOKE_CUBE", "ARENA_SMOKE_CAMERA", "ARENA_SMOKE_LIGHT"}
 if not expected_names.issubset(set(report.get("object_names", []))):
     raise SystemExit("Inspector report is missing expected synthetic objects.")
-expected_collections = {"ARENA_SMOKE_COLLECTION"}
+expected_collections = {"ARENA_SMOKE_TEMPLATE"}
 if not expected_collections.issubset(set(report.get("collection_names", []))):
     raise SystemExit("Inspector report is missing the expected synthetic collection.")
 
