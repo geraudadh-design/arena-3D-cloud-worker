@@ -71,7 +71,7 @@ def validate_secure_blender_command_argv(
     memory_value = int(memory_limit[:-1]) * (1024 ** 2 if memory_limit.endswith("m") else 1024 ** 3)
     if not 128 * 1024 ** 2 <= memory_value <= 16 * 1024 ** 3:
         raise BlenderContainerConfigError("Secure command memory value is out of bounds.")
-    if not re.fullmatch(r"[1-9][0-9]*(?:\\.[0-9]+)?", cpu_limit) or not 0.25 <= float(cpu_limit) <= 8:
+    if not re.fullmatch(r"[1-9][0-9]*(?:\.[0-9]+)?", cpu_limit) or not 0.25 <= float(cpu_limit) <= 8:
         raise BlenderContainerConfigError("Secure command CPU value is out of bounds.")
 
     expected = (
