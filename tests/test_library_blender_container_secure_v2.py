@@ -95,6 +95,16 @@ class SecureBlenderCommandV2Tests(unittest.TestCase):
         )
         self.assertEqual(len(digest), 64)
 
+    def test_accepts_fractional_cpu_limit_in_exact_command_fingerprint(self):
+        argv = self.build(cpu_limit="1.5")
+        digest = validate_secure_blender_command_argv(
+            argv,
+            input_path=self.source,
+            output_directory=self.output,
+            image_ref=IMAGE,
+        )
+        self.assertEqual(len(digest), 64)
+
     def test_rejects_command_with_network_enabled(self):
         argv = list(self.build())
         index = argv.index("--network")
