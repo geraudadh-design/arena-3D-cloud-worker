@@ -122,7 +122,9 @@ def _validate_report(data: Any) -> list[str]:
         errors.append("object_type_total_mismatch")
 
     armatures = data.get("armatures")
-    if isinstance(armatures, list) and len(armatures) <= MAX_REPORT_ITEMS:
+    if not isinstance(armatures, list) or len(armatures) > MAX_REPORT_ITEMS:
+        errors.append("list_invalid:armatures")
+    else:
         if _is_count(counts.get("armatures")) and len(armatures) > counts["armatures"]:
             errors.append("list_exceeds_count:armatures")
         for item in armatures:
