@@ -117,3 +117,6 @@ The Blender-specific header validator reads only the fixed 12-byte `.blend` head
 - No auto-publication.
 - No automatic deletion or cleanup.
 - No Blender asset processing.
+
+
+The validation dispatcher runs the generic CORE checks first and, for `blend` resources, automatically invokes the Blender header validator using only compatibility ranges declared for the Blender application in the manifest. Eligibility requires both layers to pass. Other formats currently receive CORE checks only; they are not treated as format-specifically validated. The dispatcher is read-only and does not change manifest lifecycle state.
