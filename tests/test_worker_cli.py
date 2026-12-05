@@ -213,7 +213,7 @@ class GatewayTestFixtureReadbackTests(unittest.TestCase):
     def test_rejects_missing_or_duplicate_fixture(self):
         self.gateway.inventory.return_value["entries"] = []
         with self.assertRaisesRegex(
-            GatewayError, "FAILED_AT_INVENTORY_GatewayError"
+            GatewayError, "FAILED_AT_INVENTORY_GATEWAYERROR"
         ):
             run_gateway_test_fixture_readback(self.gateway)
         self.gateway.download_bytes.assert_not_called()
@@ -222,7 +222,7 @@ class GatewayTestFixtureReadbackTests(unittest.TestCase):
     def test_rejects_content_mismatch(self):
         self.gateway.download_bytes.return_value = b"unexpected content"
         with self.assertRaisesRegex(
-            GatewayError, "FAILED_AT_READBACK_INTEGRITY_GatewayError"
+            GatewayError, "FAILED_AT_READBACK_INTEGRITY_GATEWAYERROR"
         ):
             run_gateway_test_fixture_readback(self.gateway)
         self.gateway.upload_bytes.assert_not_called()
@@ -262,18 +262,18 @@ class GatewayTestTransferRoundtripTests(unittest.TestCase):
 
     def test_rejects_bad_upload_receipt_without_downloading(self):
         self.gateway.upload_bytes.return_value["sha256"] = "0" * 64
-        with self.assertRaisesRegex(GatewayError, "FAILED_AT_UPLOAD_RECEIPT_GatewayError"):
+        with self.assertRaisesRegex(GatewayError, "FAILED_AT_UPLOAD_RECEIPT_GATEWAYERROR"):
             run_gateway_test_transfer_roundtrip(self.gateway)
         self.gateway.download_bytes.assert_not_called()
 
     def test_rejects_readback_mismatch(self):
         self.gateway.download_bytes.return_value = b"corrupted"
-        with self.assertRaisesRegex(GatewayError, "FAILED_AT_READBACK_INTEGRITY_GatewayError"):
+        with self.assertRaisesRegex(GatewayError, "FAILED_AT_READBACK_INTEGRITY_GATEWAYERROR"):
             run_gateway_test_transfer_roundtrip(self.gateway)
 
     def test_rejects_unexpected_gateway_version_before_upload(self):
         self.gateway.ping.return_value["version"] = "9.9.9"
-        with self.assertRaisesRegex(GatewayError, "FAILED_AT_PING_GatewayError"):
+        with self.assertRaisesRegex(GatewayError, "FAILED_AT_PING_GATEWAYERROR"):
             run_gateway_test_transfer_roundtrip(self.gateway)
         self.gateway.upload_bytes.assert_not_called()
 
@@ -281,7 +281,7 @@ class GatewayTestTransferRoundtripTests(unittest.TestCase):
         self.gateway.upload_bytes.side_effect = RuntimeError("sensitive response content")
         with self.assertRaisesRegex(
             GatewayError,
-            "TEST_GATEWAY_ROUNDTRIP_FAILED_AT_UPLOAD_RuntimeError",
+            "TEST_GATEWAY_ROUNDTRIP_FAILED_AT_UPLOAD_RUNTIMEERROR",
         ) as raised:
             run_gateway_test_transfer_roundtrip(self.gateway)
         self.assertNotIn("sensitive response content", str(raised.exception))
