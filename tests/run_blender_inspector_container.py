@@ -48,7 +48,7 @@ print("ARENA_STAGED_INPUT_HEADER_HEX=" + header.hex())
 if not (
     header.startswith(b"BLENDER")
     or header.startswith(b"\x28\xb5\x2f\xfd")
-    or header.startswith(b"\x1f\\x8b")
+    or header.startswith(bytes.fromhex("1f8b"))
 ):
     raise SystemExit("Host-staged fixture has an unsupported Blender signature.")
 
