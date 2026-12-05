@@ -120,3 +120,8 @@ The Blender-specific header validator reads only the fixed 12-byte `.blend` head
 
 
 The validation dispatcher runs the generic CORE checks first and, for `blend` resources, automatically invokes the Blender header validator using only compatibility ranges declared for the Blender application in the manifest. Eligibility requires both layers to pass. Other formats currently receive CORE checks only; they are not treated as format-specifically validated. The dispatcher is read-only and does not change manifest lifecycle state.
+
+
+### Domain declaration policies (V1)
+
+The dispatcher also applies conservative declaration profiles for material, rig, scene, template, and preset resources. Material, rig, scene, and template entries currently accept `.blend` only and must declare a non-empty Blender compatibility range. Presets accept `.blend` or `.json`; `.blend` presets also require a Blender compatibility range. These checks validate the declared domain, format, and application metadata only. They do not inspect Blender materials, armatures, scene contents, template internals, or preset semantics. A `.blend` resource must additionally pass the 12-byte header validator. Unsupported domain formats fail closed; domains without a V1 profile continue to receive CORE checks only.
