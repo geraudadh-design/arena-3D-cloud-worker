@@ -119,6 +119,15 @@ class GatewayTestDiagnosticsTests(unittest.TestCase):
                 {"type": "folder", "name": "INBOX"},
                 {"type": "folder", "name": "OUTBOX"},
                 {"type": "folder", "name": "TEMP"},
+                {
+                    "type": "file",
+                    "name": "ARENA_TEST_GATEWAY_ROUNDTRIP.txt",
+                    "id": "known-test-file-id",
+                    "size": 147,
+                    "mimeType": "text/plain",
+                    "modifiedTime": "2026-12-05T01:00:00.000Z",
+                },
+                {"type": "file", "name": "unrelated-private-file.txt", "id": "do-not-return"},
             ],
             "truncated": False,
         }
@@ -133,6 +142,20 @@ class GatewayTestDiagnosticsTests(unittest.TestCase):
         self.assertEqual(result["status"], "COMPLETED")
         self.assertEqual(result["target"], "TEST")
         self.assertEqual(result["inventory"]["folder_count"], 3)
+        self.assertEqual(result["inventory"]["file_count"], 2)
+        self.assertEqual(result["known_fixture"]["match_count"], 1)
+        self.assertEqual(
+            result["known_fixture"]["metadata"],
+            [{
+                "name": "ARENA_TEST_GATEWAY_ROUNDTRIP.txt",
+                "file_id": "known-test-file-id",
+                "file_size": 147,
+                "mime_type": "text/plain",
+                "modified_time": "2026-12-05T01:00:00.000Z",
+            }],
+        )
+        self.assertNotIn("unrelated-private-file.txt", str(result))
+        self.assertNotIn("do-not-return", str(result))
         self.assertTrue(result["safety"]["read_only"])
         self.assertFalse(result["safety"]["file_contents_downloaded"])
         self.assertFalse(result["safety"]["files_created_or_modified"])
