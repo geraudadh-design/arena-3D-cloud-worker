@@ -70,9 +70,15 @@ def _file_identity(path: str | Path, *, limit: int) -> tuple[int, str]:
     if size > limit:
         raise ValueError("file_size_limit_exceeded")
     digest = hashlib.sha256()
+    bytes_read = 0
     with target.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            bytes_read += len(chunk)
+            if bytes_read > limit:
+                raise ValueError("file_size_limit_exceeded")
             digest.update(chunk)
+    if bytes_read != size:
+        raise ValueError("file_changed_during_read")
     return size, digest.hexdigest()
 
 
