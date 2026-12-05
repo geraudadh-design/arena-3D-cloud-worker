@@ -28,7 +28,8 @@ class BlenderInspectorSecureTests(unittest.TestCase):
                 libraries=[object()],
             ),
         )
-        report = MODULE.build_allowlisted_report(fake)
+        report = MODULE.build_allowlisted_report(fake, source_size_bytes=123, source_sha256="a" * 64)
+        self.assertEqual(report["source"], {"size_bytes": 123, "sha256": "a" * 64})
         self.assertEqual(report["counts"]["objects"], 2)
         self.assertEqual(report["object_type_counts"], {"CAMERA": 1, "MESH": 1})
         self.assertEqual(report["armatures"], [{"name": "Human", "bone_count": 3}])
@@ -44,7 +45,7 @@ class BlenderInspectorSecureTests(unittest.TestCase):
                 objects=many, images=[], libraries=[],
             ),
         )
-        report = MODULE.build_allowlisted_report(fake)
+        report = MODULE.build_allowlisted_report(fake, source_size_bytes=123, source_sha256="a" * 64)
         self.assertEqual(len(report["scene_names"]), MODULE.MAX_ITEMS_PER_GROUP)
         self.assertEqual(len(report["object_names"]), MODULE.MAX_ITEMS_PER_GROUP)
         self.assertTrue(report["truncated"]["scenes"])
