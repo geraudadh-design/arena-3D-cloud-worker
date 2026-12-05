@@ -42,12 +42,23 @@ class BlenderInspectionEvidenceTests(unittest.TestCase):
     def test_accepts_report_version_in_declared_range(self):
         self.write(valid_report())
         result = validate_blender_inspection_evidence(
-            self.path, compatibility_ranges=("5.0.x",)
+            self.path,
+            compatibility_ranges=("5.0.x",),
+            expected_source_size_bytes=123,
+            expected_source_sha256="a" * 64,
         )
         self.assertTrue(result.eligible)
         self.assertEqual(result.result, "passed")
         self.assertEqual(result.blender_version, "5.0.1")
         self.assertEqual(len(result.report_sha256), 64)
+
+    def test_rejects_missing_expected_source_identity(self):
+        self.write(valid_report())
+        result = validate_blender_inspection_evidence(
+            self.path, compatibility_ranges=("5.0.x",)
+        )
+        self.assertFalse(result.eligible)
+        self.assertIn("expected_source_identity_required", result.errors)
 
     def test_accepts_matching_source_identity(self):
         self.write(valid_report())
