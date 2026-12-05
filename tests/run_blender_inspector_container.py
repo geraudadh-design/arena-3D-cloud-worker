@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from arena_worker.library_blender_container_secure_v2 import build_secure_blender_command
+from arena_worker.library_blender_report import validate_blender_inspection_report
 
 
 def required(name: str) -> str:
@@ -63,8 +64,9 @@ if result.returncode != 0:
 report_path = Path(output_directory) / "report.json"
 if not report_path.is_file() or report_path.is_symlink():
     raise SystemExit("Inspector did not create the expected report.")
-if report_path.stat().st_size > 1024 * 1024:
-    raise SystemExit("Inspector report exceeded the 1 MiB cap.")
+validation = validate_blender_inspection_report(report_path)
+if not validation.eligible:
+    raise SystemExit("Inspector report failed strict schema validation: " + ",".join(validation.errors))
 report = json.loads(report_path.read_text(encoding="utf-8"))
 expected_names = {"ARENA_SMOKE_CUBE", "ARENA_SMOKE_CAMERA", "ARENA_SMOKE_LIGHT"}
 if not expected_names.issubset(set(report.get("object_names", []))):
