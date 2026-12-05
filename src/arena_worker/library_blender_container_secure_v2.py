@@ -22,8 +22,12 @@ _HASH = re.compile(r"^[a-f0-9]{64}$")
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
+    total = 0
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            total += len(chunk)
+            if total > MAX_BLEND_INPUT_BYTES:
+                raise BlenderContainerConfigError("Input exceeds the configured Blender inspection size limit.")
             digest.update(chunk)
     return digest.hexdigest()
 
