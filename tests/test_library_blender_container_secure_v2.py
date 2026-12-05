@@ -146,6 +146,15 @@ class SecureBlenderCommandV2Tests(unittest.TestCase):
             self.build(output_directory=comma_output)
         comma_output.rmdir()
 
+
+    def test_rejects_missing_input_and_output_paths(self):
+        missing_input = self.root / "missing.blend"
+        with self.assertRaises(BlenderContainerConfigError):
+            self.build(input_path=missing_input)
+        missing_output = self.root / "missing-output"
+        with self.assertRaises(BlenderContainerConfigError):
+            self.build(output_directory=missing_output)
+
     def test_rejects_wrong_owner_and_symlink(self):
         with self.assertRaises(BlenderContainerConfigError):
             self.build(uid=self.uid + 1)
