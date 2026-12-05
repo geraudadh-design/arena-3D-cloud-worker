@@ -237,8 +237,47 @@ class LibraryLifecycleTransitions:
             )
             connection.commit()
 
-    def recover_pending(self) -> tuple[str, ...]:
-        """Complete pending operations whose manifest is old/new; block unknown states."""
+    @staticmethod
+    def _validate_journal_manifest(raw: bytes, resource_id: str, expected_status: str) -> None:
+        try:
+            manifest = json.loads(
+                raw.decode("utf-8", errors="strict"),
+                object_pairs_hook=_unique_object,
+                parse_constant=_reject_constant,
+            )
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+            raise LifecycleTransitionError("Journal manifest content is not strict JSON.") from exc
+        if not isinstance(manifest, dict):
+            raise LifecycleTransitionError("Journal manifest root must be an object.")
+        if manifest.get("id") != resource_id or manifest.get("status") != expected_status:
+            raise LifecycleTransitionError("Journal manifest identity or lifecycle state is inconsistent.")
+
+    def recover_pending(
+        self,
+        *,
+        allowed_manifest_directory: str | Path | None = None,
+    ) -> tuple[str, ...]:
+        """Recover pending transitions; optionally confine writes to one manifest directory.
+
+        Catalogue recovery supplies its configured directory. Direct recovery
+        callers may omit it only when they already control the journal authority
+        and the manifest path boundary.
+        """
+        allowed_root: Path | None = None
+        if allowed_manifest_directory is not None:
+            root = Path(allowed_manifest_directory)
+            try:
+                root_stat = root.lstat()
+                if stat.S_ISLNK(root_stat.st_mode) or not stat.S_ISDIR(root_stat.st_mode):
+                    raise LifecycleTransitionError(
+                        "Allowed manifest directory must be a real, non-symlink directory."
+                    )
+                allowed_root = root.resolve(strict=True)
+            except OSError as exc:
+                raise LifecycleTransitionError(
+                    f"Allowed manifest directory cannot be resolved: {exc}"
+                ) from exc
+
         with self.registry._connect() as connection:
             rows = connection.execute(
                 "SELECT * FROM library_lifecycle_journal WHERE state = 'pending' ORDER BY created_at, operation_id"
@@ -248,15 +287,41 @@ class LibraryLifecycleTransitions:
             operation_id = row["operation_id"]
             path = Path(row["manifest_path"])
             try:
+                if allowed_root is not None:
+                    resolved_path = path.resolve(strict=True)
+                    if resolved_path.parent != allowed_root:
+                        raise LifecycleTransitionError(
+                            "Journal manifest path is outside the catalogue manifest directory."
+                        )
+
                 current_bytes, file_stat = _read_manifest_bytes(path)
                 current_hash = hashlib.sha256(current_bytes).hexdigest()
                 if current_hash == row["old_sha256"]:
+                    self._validate_journal_manifest(
+                        current_bytes, row["resource_id"], "draft"
+                    )
+                    if not isinstance(row["new_manifest_json"], str):
+                        raise LifecycleTransitionError("Journal target content is not text.")
                     target = row["new_manifest_json"].encode("utf-8")
                     if hashlib.sha256(target).hexdigest() != row["new_sha256"]:
                         raise LifecycleTransitionError("Journal target content hash is invalid.")
+                    self._validate_journal_manifest(
+                        target, row["resource_id"], "validated"
+                    )
                     _atomic_replace_manifest(path, target, file_stat.st_mode)
-                elif current_hash != row["new_sha256"]:
-                    raise LifecycleTransitionError("Manifest matches neither journaled before nor after state.")
+                elif current_hash == row["new_sha256"]:
+                    if not isinstance(row["new_manifest_json"], str):
+                        raise LifecycleTransitionError("Journal target content is not text.")
+                    target = row["new_manifest_json"].encode("utf-8")
+                    if target != current_bytes:
+                        raise LifecycleTransitionError("Journal target bytes do not match the manifest.")
+                    self._validate_journal_manifest(
+                        current_bytes, row["resource_id"], "validated"
+                    )
+                else:
+                    raise LifecycleTransitionError(
+                        "Manifest matches neither journaled before nor after state."
+                    )
                 self._finalize(operation_id)
                 recovered.append(operation_id)
             except Exception as exc:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import stat
 from typing import Any
 
 from .library_lifecycle_transition import LibraryLifecycleTransitions
@@ -51,15 +52,22 @@ class LibraryCatalog:
         self.schema_path = Path(schema_path)
         self.registry = registry
         self.lifecycle_transitions = LibraryLifecycleTransitions(registry)
+        # Construction is the library-catalogue startup boundary: recover and
+        # validate the initial snapshot before exposing the catalogue object.
+        self._load_entries()
 
     def _load_entries(self) -> tuple[dict[str, Any], ...]:
-        if not self.manifest_directory.is_dir():
-            raise ManifestValidationError("Manifest directory does not exist.")
+        try:
+            directory_stat = self.manifest_directory.lstat()
+        except OSError as exc:
+            raise ManifestValidationError("Manifest directory does not exist.") from exc
+        if stat.S_ISLNK(directory_stat.st_mode) or not stat.S_ISDIR(directory_stat.st_mode):
+            raise ManifestValidationError("Manifest directory must be a real, non-symlink directory.")
 
         # Retry a bounded number of times if a transition wins the race between
         # recovery and acquiring the SQLite reservation. Never read through it.
         for _attempt in range(3):
-            self.lifecycle_transitions.recover_pending()
+            self.lifecycle_transitions.recover_pending(allowed_manifest_directory=self.manifest_directory)
             with self.registry._connect() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 unresolved = connection.execute(

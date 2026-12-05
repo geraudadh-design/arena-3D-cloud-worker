@@ -206,9 +206,20 @@ result. Recovery can update the manifest and SQLite lifecycle status as part
 of its journal protocol, but it never touches binary assets, storage locators,
 Drive, or production services.
 
-This is a process-local integration boundary, not a distributed lock across
-independent SQLite databases or storage replicas. All catalogue and lifecycle
-writer instances for one library must use the same SQLite database and
-manifest directory. Filesystem changes made outside this protocol remain
-detected by journal hashes and manifest/registry consistency checks. Callers
-must still revalidate asset bytes and evidence at point of use.
+Catalogue construction is the library-catalogue startup boundary:
+it performs recovery and validates an initial snapshot before returning the
+catalogue object. Every later search repeats recovery and consistency checks.
+
+Recovery invoked by the catalogue is confined to regular manifest files
+directly inside its configured, non-symlink manifest directory. Journal entries
+whose paths escape that directory are blocked without writing to the target.
+Recovery also checks that the before-state manifest and journal target identify
+the journaled resource and represent the expected `draft` to `validated`
+transition.
+
+The SQLite `BEGIN IMMEDIATE` reservation serializes cooperating catalogue and
+lifecycle-writer instances that share the same SQLite database file, including
+across processes. It does not coordinate clients using independent database
+copies or storage replicas. Filesystem actors that bypass this protocol can
+still race or modify manifests; callers must revalidate asset bytes and
+evidence at point of use.

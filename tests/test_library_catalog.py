@@ -96,10 +96,9 @@ class LibraryCatalogTests(unittest.TestCase):
         with self.assertRaises(ManifestValidationError):
             self.catalog.search()
 
-    def test_missing_manifest_directory_is_rejected(self):
-        missing = LibraryCatalog(self.directory / "missing", SCHEMA_PATH, self.registry)
+    def test_missing_manifest_directory_is_rejected_at_catalogue_startup(self):
         with self.assertRaises(ManifestValidationError):
-            missing.search()
+            LibraryCatalog(self.directory / "missing", SCHEMA_PATH, self.registry)
 
     def test_pending_transition_is_recovered_before_catalogue_read(self):
         old_bytes = (self.directory / "entry-one.json").read_bytes()
@@ -119,7 +118,10 @@ class LibraryCatalogTests(unittest.TestCase):
                  hashlib.sha256(old_bytes).hexdigest(),
                  hashlib.sha256(new_bytes).hexdigest(), new_text),
             )
-        results = self.catalog.search(status="validated")
+        # Constructing the catalogue is the startup boundary and must recover
+        # the pending transition before the object becomes available.
+        startup_catalogue = LibraryCatalog(self.directory, SCHEMA_PATH, self.registry)
+        results = startup_catalogue.search(status="validated")
         self.assertEqual([entry.resource_id for entry in results], [self.manifest["id"]])
         self.assertEqual(self.registry.get(self.manifest["id"]).status, "validated")
         with self.registry._connect() as connection:
@@ -127,6 +129,38 @@ class LibraryCatalogTests(unittest.TestCase):
                 "SELECT state FROM library_lifecycle_journal WHERE operation_id = 'test-pending'"
             ).fetchone()
         self.assertEqual(row["state"], "completed")
+
+    def test_recovery_blocks_manifest_path_outside_catalogue_directory(self):
+        with tempfile.TemporaryDirectory() as outside:
+            outside_path = Path(outside) / "external-manifest.json"
+            outside_path.write_text(json.dumps(self.manifest), encoding="utf-8")
+            old_bytes = outside_path.read_bytes()
+            updated = copy.deepcopy(self.manifest)
+            updated["status"] = "validated"
+            new_text = json.dumps(updated, ensure_ascii=False, sort_keys=True, indent=2) + "\\n"
+            new_bytes = new_text.encode("utf-8")
+            with self.registry._connect() as connection:
+                connection.execute(
+                    "INSERT INTO library_lifecycle_journal "
+                    "(operation_id, resource_id, manifest_path, old_sha256, new_sha256, "
+                    "new_manifest_json, state, created_at, updated_at, error) "
+                    "VALUES (?, ?, ?, ?, ?, ?, 'pending', '2026-12-05T00:00:00+00:00', "
+                    "'2026-12-05T00:00:00+00:00', NULL)",
+                    ("test-outside-path", self.manifest["id"], str(outside_path.resolve()),
+                     hashlib.sha256(old_bytes).hexdigest(),
+                     hashlib.sha256(new_bytes).hexdigest(), new_text),
+                )
+
+            with self.assertRaisesRegex(ManifestValidationError, "blocked by an unresolved lifecycle"):
+                LibraryCatalog(self.directory, SCHEMA_PATH, self.registry)
+
+            self.assertEqual(outside_path.read_bytes(), old_bytes)
+            self.assertEqual(self.registry.get(self.manifest["id"]).status, "draft")
+            with self.registry._connect() as connection:
+                row = connection.execute(
+                    "SELECT state FROM library_lifecycle_journal WHERE operation_id = 'test-outside-path'"
+                ).fetchone()
+            self.assertEqual(row["state"], "blocked")
 
     def test_blocked_journal_fails_catalogue_closed(self):
         with self.registry._connect() as connection:
