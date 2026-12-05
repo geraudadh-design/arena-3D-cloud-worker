@@ -174,10 +174,13 @@ def validate_blender_inspection_report(
     try:
         if path.is_symlink() or not path.is_file():
             return BlenderReportValidation("failed", None, ("report_file_invalid",))
-        size = path.stat().st_size
+        # Read at most limit + 1 bytes. A prior stat() followed by read_bytes()
+        # would allow a file-growth race to bypass the memory bound.
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_BLENDER_REPORT_BYTES + 1)
+        size = len(raw)
         if size > MAX_BLENDER_REPORT_BYTES:
             return BlenderReportValidation("failed", size, ("report_size_limit_exceeded",))
-        raw = path.read_bytes()
         text = raw.decode("utf-8", errors="strict")
         data = json.loads(
             text,
