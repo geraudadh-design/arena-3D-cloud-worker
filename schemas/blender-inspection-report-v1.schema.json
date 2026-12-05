@@ -6,6 +6,7 @@
   "additionalProperties": false,
   "required": [
     "report_schema",
+    "source",
     "blender_version",
     "counts",
     "scene_names",
@@ -18,6 +19,15 @@
   ],
   "properties": {
     "report_schema": { "const": "arena.blender-inspection.v1" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["size_bytes", "sha256"],
+      "properties": {
+        "size_bytes": { "$ref": "#/$defs/count", "minimum": 12 },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
     "blender_version": { "type": "string", "minLength": 1, "maxLength": 256 },
     "counts": {
       "type": "object",
