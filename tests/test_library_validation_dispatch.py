@@ -38,6 +38,18 @@ class LibraryValidationDispatchTests(unittest.TestCase):
         self.assertEqual(report.specialized.blender_version, "4.00.0")
         self.assertEqual(report.as_dict()["specialized"]["result"], "passed")
 
+    def test_defers_compressed_blend_until_isolated_inspection(self):
+        payload = b"\\x28\\xb5\\x2f\\xfd" + b"synthetic compressed payload"
+        self.path.write_bytes(payload)
+        self.manifest["asset"]["size_bytes"] = len(payload)
+        self.manifest["asset"]["sha256"] = hashlib.sha256(payload).hexdigest()
+        report = validate_library_resource(self.manifest, self.path, SCHEMA)
+        self.assertEqual(report.core.result, "passed")
+        self.assertEqual(report.domain_policy.result, "passed")
+        self.assertEqual(report.specialized.result, "deferred")
+        self.assertTrue(report.specialized.inspection_required)
+        self.assertFalse(report.eligible)
+
     def test_rejects_blend_without_declared_blender_compatibility(self):
         self.manifest["compatibility"] = []
         report = validate_library_resource(self.manifest, self.path, SCHEMA)
