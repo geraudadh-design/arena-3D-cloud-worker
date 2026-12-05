@@ -16,7 +16,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .library_lifecycle_eligibility import LifecycleReadinessReport
-from .library_manifest import MAX_MANIFEST_BYTES, load_manifest
+from .library_manifest import (
+    MAX_MANIFEST_BYTES, MAX_SCHEMA_BYTES, _read_json_object,
+    _reject_constant, _unique_object, validate_manifest,
+)
 from .library_registry import LibraryRegistry
 
 
@@ -123,8 +126,18 @@ class LibraryLifecycleTransitions:
             raise LifecycleTransitionError("A 64-character expected manifest SHA-256 is required.")
 
         path = Path(manifest_path)
-        manifest = load_manifest(path, schema_path)
         old_bytes, file_stat = _read_manifest_bytes(path)
+        try:
+            manifest = json.loads(
+                old_bytes.decode("utf-8", errors="strict"),
+                object_pairs_hook=_unique_object, parse_constant=_reject_constant,
+            )
+            schema = _read_json_object(
+                schema_path, limit=MAX_SCHEMA_BYTES, label="schema"
+            )
+            validate_manifest(manifest, schema)
+        except Exception as exc:
+            raise LifecycleTransitionError(f"Manifest or schema validation failed: {exc}") from exc
         old_hash = hashlib.sha256(old_bytes).hexdigest()
         if old_hash != expected_manifest_sha256:
             raise LifecycleTransitionError("Manifest changed since readiness was evaluated.")
@@ -145,9 +158,11 @@ class LibraryLifecycleTransitions:
         if len(new_bytes) > MAX_MANIFEST_BYTES:
             raise LifecycleTransitionError("Updated manifest exceeds the CORE size limit.")
         # The status is the only changed field; validate the exact replacement object.
-        from .library_manifest import validate_manifest
-        schema = json.loads(Path(schema_path).read_text(encoding="utf-8"))
-        validate_manifest(json.loads(new_bytes.decode("utf-8")), schema)
+        decoded = json.loads(
+            new_bytes.decode("utf-8"), object_pairs_hook=_unique_object,
+            parse_constant=_reject_constant,
+        )
+        validate_manifest(decoded, schema)
 
         operation_id = str(uuid.uuid4())
         now = _utc_now()
