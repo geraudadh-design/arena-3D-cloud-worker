@@ -6,14 +6,19 @@ import json
 import os
 import secrets
 import subprocess
+import tempfile
 from pathlib import Path
 
+from arena_worker.library_blender_acceptance import validate_blender_inspection_acceptance
 from arena_worker.library_blender_attestation import (
     create_blender_inspection_attestation,
     validate_blender_inspection_attestation,
 )
 from arena_worker.library_blender_container_secure_v2 import build_secure_blender_command
 from arena_worker.library_blender_evidence import validate_blender_inspection_evidence
+from arena_worker.library_lifecycle_eligibility import evaluate_library_lifecycle_readiness
+from arena_worker.library_registry import LibraryRegistry
+from arena_worker.library_validation_dispatch import validate_library_resource
 
 def required(name: str) -> str:
     value = os.environ.get(name)
@@ -138,3 +143,52 @@ print("ARENA_BLENDER_CONTAINER_INSPECTION=PASS")
 print("ARENA_BLENDER_CONTAINER_REPORT_BYTES=" + str(report_path.stat().st_size))
 print("ARENA_BLENDER_ATTESTATION=HMAC_VERIFIED")
 print("ARENA_BLENDER_ATTESTATION_BYTES=" + str(attestation_path.stat().st_size))
+
+# End-to-end read-only lifecycle check using only this synthetic CI fixture.
+repository_root = Path(__file__).resolve().parents[1]
+schema = json.loads((repository_root / "schemas/library-entry-v1.schema.json").read_text(encoding="utf-8"))
+manifest = json.loads((repository_root / "examples/library-entry-example.json").read_text(encoding="utf-8"))
+manifest["asset"]["size_bytes"] = source_size
+manifest["asset"]["sha256"] = expected_sha256
+manifest["compatibility"] = [{"application": "Blender", "version_range": "5.0.x"}]
+manifest["status"] = "draft"
+
+with tempfile.TemporaryDirectory(prefix="arena-readiness-ci-") as temporary_directory:
+    registry = LibraryRegistry(Path(temporary_directory) / "registry.sqlite")
+    identity = registry.allocate(manifest["domain"], manifest["name"])
+    manifest["id"] = identity.resource_id
+
+    resource_report = validate_library_resource(manifest, input_path, schema)
+    if resource_report.result != "deferred":
+        raise SystemExit("Compressed synthetic Blender resource was not safely deferred by CORE.")
+
+    acceptance = validate_blender_inspection_acceptance(
+        manifest,
+        input_path,
+        report_path,
+        attestation_path,
+        schema,
+        image_digest=image_ref,
+        inspector_version=inspector_version,
+        run_id=run_id,
+        signing_key=ephemeral_signing_key,
+    )
+    if acceptance.status != "DOMAIN_VALID" or not acceptance.accepted:
+        raise SystemExit("Synthetic Blender inspection did not reach DOMAIN_VALID: " + ",".join(acceptance.errors))
+
+    readiness = evaluate_library_lifecycle_readiness(
+        manifest,
+        resource_report,
+        registry=registry,
+        inspection_acceptance=acceptance,
+    )
+    if not readiness.eligible or readiness.proposed_status != "validated":
+        raise SystemExit("Synthetic resource did not reach lifecycle readiness: " + ",".join(readiness.errors))
+
+    stored = registry.get(manifest["id"])
+    if stored is None or stored.status != "draft":
+        raise SystemExit("Read-only lifecycle evaluation changed the SQLite registry status.")
+
+print("ARENA_LIFECYCLE_READINESS=READY")
+print("ARENA_LIFECYCLE_PROPOSED_STATUS=validated")
+print("ARENA_LIFECYCLE_REGISTRY_STATUS_AFTER_CHECK=draft")
