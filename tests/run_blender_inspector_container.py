@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 from arena_worker.library_blender_container_secure_v2 import build_secure_blender_command
-from arena_worker.library_blender_report import validate_blender_inspection_report
+from arena_worker.library_blender_evidence import validate_blender_inspection_evidence
 
 
 def required(name: str) -> str:
@@ -68,9 +68,13 @@ if result.returncode != 0:
 report_path = Path(output_directory) / "report.json"
 if not report_path.is_file() or report_path.is_symlink():
     raise SystemExit("Inspector did not create the expected report.")
-validation = validate_blender_inspection_report(report_path)
+validation = validate_blender_inspection_evidence(
+    report_path, compatibility_ranges=("5.0.x",)
+)
 if not validation.eligible:
-    raise SystemExit("Inspector report failed strict validation: " + ",".join(validation.errors))
+    raise SystemExit("Inspector report failed evidence validation: " + ",".join(validation.errors))
+if validation.blender_version != "5.0.1":
+    raise SystemExit("Inspector runtime version differs from the pinned Blender 5.0.1 image.")
 report = json.loads(report_path.read_text(encoding="utf-8"))
 expected_names = {"ARENA_SMOKE_CUBE", "ARENA_SMOKE_CAMERA", "ARENA_SMOKE_LIGHT"}
 if not expected_names.issubset(set(report.get("object_names", []))):
