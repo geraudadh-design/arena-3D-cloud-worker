@@ -92,8 +92,23 @@ def evaluate_library_lifecycle_readiness(
     )
 
     asset = manifest.get("asset")
-    asset_format = asset.get("format", "").casefold() if isinstance(asset, dict) else ""
+    format_value = asset.get("format") if isinstance(asset, dict) else None
+    asset_format = format_value.casefold() if isinstance(format_value, str) else ""
     domain = manifest.get("domain", "unknown")
+    record(
+        "domain_identity",
+        resource_report.domain_policy.domain == domain,
+        "Validation report domain matches the manifest."
+        if resource_report.domain_policy.domain == domain
+        else "Validation report domain does not match the manifest.",
+    )
+    record(
+        "format_validation",
+        resource_report.result in {"passed", "deferred"},
+        "Format-specific validation passed or is awaiting isolated inspection."
+        if resource_report.result in {"passed", "deferred"}
+        else "Format-specific validation failed.",
+    )
 
     if asset_format == "blend":
         accepted = (
