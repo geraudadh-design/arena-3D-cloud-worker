@@ -8,6 +8,7 @@ from pathlib import Path
 from arena_worker.library_blender_container_secure_v2 import (
     BlenderContainerConfigError,
     build_secure_blender_command,
+    validate_secure_blender_command_argv,
 )
 
 
@@ -80,6 +81,38 @@ class SecureBlenderCommandV2Tests(unittest.TestCase):
         with self.assertRaises(BlenderContainerConfigError):
             self.build()
         self.output.chmod(0o755)
+
+    def test_validates_and_fingerprints_exact_secure_argv(self):
+        argv = self.build()
+        digest = validate_secure_blender_command_argv(
+            argv,
+            input_path=self.source,
+            output_directory=self.output,
+            image_ref=IMAGE,
+        )
+        self.assertEqual(len(digest), 64)
+
+    def test_rejects_command_with_network_enabled(self):
+        argv = list(self.build())
+        index = argv.index("--network")
+        argv[index + 1] = "bridge"
+        with self.assertRaises(BlenderContainerConfigError):
+            validate_secure_blender_command_argv(
+                argv,
+                input_path=self.source,
+                output_directory=self.output,
+                image_ref=IMAGE,
+            )
+
+    def test_rejects_extra_privileged_flag(self):
+        argv = list(self.build()) + ["--privileged"]
+        with self.assertRaises(BlenderContainerConfigError):
+            validate_secure_blender_command_argv(
+                argv,
+                input_path=self.source,
+                output_directory=self.output,
+                image_ref=IMAGE,
+            )
 
     def test_rejects_unbounded_resource_limits(self):
         for kwargs in (
