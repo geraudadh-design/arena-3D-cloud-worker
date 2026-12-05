@@ -133,6 +133,16 @@ class BlenderAttestationTests(unittest.TestCase):
         result = self.validate()
         self.assertIn("attestation_key_id_invalid", result.errors)
 
+    def test_rejects_modified_hmac_signature(self):
+        self.create()
+        data = json.loads(self.attestation_path.read_text(encoding="utf-8"))
+        signature = data["signature"]
+        data["signature"] = ("0" if signature[0] != "0" else "1") + signature[1:]
+        self.attestation_path.write_text(json.dumps(data), encoding="utf-8")
+        result = self.validate()
+        self.assertFalse(result.eligible)
+        self.assertIn("signature_mismatch", result.errors)
+
     def test_rejects_tampered_signature(self):
         self.create()
         data = json.loads(self.attestation_path.read_text(encoding="utf-8"))
