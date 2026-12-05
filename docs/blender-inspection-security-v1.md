@@ -2,7 +2,7 @@
 
 **Status:** design gate; synthetic-fixture CI only; not authorization to inspect user-supplied projects.  
 **Scope:** requirements for any future inspection of untrusted `.blend` files.  
-**Current capability:** general library validation remains header-only. A separate CI workflow builds a restricted container and opens only a generated synthetic Blender fixture. No user-supplied or production `.blend` file is opened.
+**Current capability:** general library validation remains header-only. Raw `.blend` headers can be checked directly; recognized Zstandard/gzip-compressed files are explicitly deferred and remain ineligible until isolated inspection. A separate CI workflow builds a restricted container and opens only a generated synthetic Blender fixture. No user-supplied or production `.blend` file is opened.
 
 ## 1. Security objective
 
@@ -50,7 +50,7 @@ The future pipeline must remain ordered and fail closed:
 2. Resolve the opaque locator only through an explicitly authorized storage adapter.
 3. Stage bytes into an isolated temporary area without overwriting an existing file.
 4. Verify exact byte size and SHA-256 before any Blender process starts.
-5. Check the fixed 12-byte header and declared Blender compatibility.
+5. Check the fixed 12-byte header and declared Blender compatibility when the file is uncompressed. Recognize Zstandard/gzip signatures but defer their version check to the isolated inspector; do not mark them eligible.
 6. Apply configured size and resource limits.
 7. Open the project only inside the disposable isolation boundary.
 8. Extract only allowlisted metadata fields; do not execute project scripts or evaluate arbitrary expressions.
@@ -83,7 +83,8 @@ The allowlist must be implemented as explicit field selection, not as a generic 
 
 Keep these results distinct:
 
-- **HEADER_VALID:** fixed header and declared compatibility checks passed.
+- **HEADER_VALID:** raw fixed header and declared compatibility checks passed.
+- **COMPRESSED_DEFERRED:** a supported compressed signature was recognized, but the header-only validator cannot establish the embedded Blender version; isolated inspection is required and eligibility remains false.
 - **INTEGRITY_VALID:** staged byte size and SHA-256 match the manifest.
 - **STRUCTURE_INSPECTED:** isolated Blender process opened the file and returned an allowlisted report.
 - **DOMAIN_VALID:** required domain-specific structural rules passed.
