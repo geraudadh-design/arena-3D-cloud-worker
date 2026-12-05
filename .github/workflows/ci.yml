@@ -17,7 +17,7 @@ concurrency:
 jobs:
   test:
     name: Python safety tests and Blender smoke render
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - name: Download source archive
@@ -26,8 +26,8 @@ jobs:
           GH_COMMIT: ${{ github.sha }}
         run: |
           mkdir -p source
-          curl --fail --silent --show-error --location --retry 3 \
-            "https://api.github.com/repos/${GH_REPOSITORY}/tarball/${GH_COMMIT}" \
+          curl --fail --silent --show-error --location --retry 3 \\
+            "https://api.github.com/repos/${GH_REPOSITORY}/tarball/${GH_COMMIT}" \\
             --output /tmp/arena-source.tar.gz
           tar -xzf /tmp/arena-source.tar.gz --strip-components=1 -C source
 
@@ -42,21 +42,13 @@ jobs:
           PYTHONPATH: src
         run: python -m unittest discover -s tests -v
 
-      - name: Install pinned Blender 4.2.23 LTS runtime
+      - name: Install pinned Blender 5.0.1 runtime from Ubuntu archive
         run: |
           sudo apt-get update -qq
-          sudo apt-get install --yes --no-install-recommends blender libegl1 libegl-mesa0 libgl1 libglx-mesa0 libgbm1
-          curl --fail --silent --show-error --location --retry 3 \
-            https://download.blender.org/release/Blender4.2/blender-4.2.23-linux-x64.tar.xz \
-            --output /tmp/blender-4.2.23-linux-x64.tar.xz
-          curl --fail --silent --show-error --location --retry 3 \
-            https://download.blender.org/release/Blender4.2/blender-4.2.23.sha256 \
-            --output /tmp/blender-4.2.23.sha256
-          grep 'blender-4.2.23-linux-x64.tar.xz' /tmp/blender-4.2.23.sha256 | \
-            (cd /tmp && sha256sum --check --status)
-          tar -xJf /tmp/blender-4.2.23-linux-x64.tar.xz -C "${RUNNER_TEMP}"
-          echo "BLENDER_BIN=${RUNNER_TEMP}/blender-4.2.23-linux-x64/blender" >> "${GITHUB_ENV}"
-          "${RUNNER_TEMP}/blender-4.2.23-linux-x64/blender" --version
+          sudo apt-get install --yes --no-install-recommends blender=5.0.1+dfsg-1ubuntu1 libegl1 libegl-mesa0 libgl1 libglx-mesa0 libgbm1
+          BLENDER_BIN=/usr/bin/blender
+          "${BLENDER_BIN}" --version | grep -F "Blender 5.0.1"
+          echo "BLENDER_BIN=${BLENDER_BIN}" >> "${GITHUB_ENV}"
 
       - name: Run headless synthetic Blender render
         working-directory: source
