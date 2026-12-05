@@ -73,7 +73,7 @@ scene.world = bpy.data.worlds.new(name="ARENA_SMOKE_WORLD")
 scene.world.color = (0.08, 0.08, 0.08)
 scene.render.image_settings.color_mode = "RGB"
 
-bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
+bpy.ops.wm.save_as_mainfile(filepath=str(blend_path), compress=False)
 bpy.ops.render.render(write_still=True)
 
 if not blend_path.is_file() or blend_path.stat().st_size <= 0:
