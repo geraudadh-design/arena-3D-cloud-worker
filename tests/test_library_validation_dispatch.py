@@ -39,7 +39,7 @@ class LibraryValidationDispatchTests(unittest.TestCase):
         self.assertEqual(report.as_dict()["specialized"]["result"], "passed")
 
     def test_defers_compressed_blend_until_isolated_inspection(self):
-        payload = b"\x28\xb5\x2f\xfd" + b"synthetic compressed payload"
+        payload = bytes.fromhex("28b52ffd") + b"synthetic compressed payload"
         self.path.write_bytes(payload)
         self.manifest["asset"]["size_bytes"] = len(payload)
         self.manifest["asset"]["sha256"] = hashlib.sha256(payload).hexdigest()
