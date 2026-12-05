@@ -207,3 +207,70 @@ class LibraryRegistry:
         with self._connect() as connection:
             rows = connection.execute(query, parameters).fetchall()
         return tuple(row["resource_id"] for row in rows)
+
+    def search(
+        self,
+        *,
+        query: str | None = None,
+        domain: str | None = None,
+        status: str | None = None,
+        limit: int = 100,
+    ) -> tuple[ResourceIdentity, ...]:
+        """Search the metadata catalogue without touching stored asset files.
+
+        Query matches an exact resource ID or a case-insensitive substring of
+        the resource name. SQL wildcard characters in user input are escaped.
+        Results are stable-sorted by domain and sequence.
+        """
+        if domain is not None:
+            domain = self._validate_domain(domain)
+        if status is not None:
+            if not isinstance(status, str) or status not in VALID_STATUSES:
+                raise RegistryValidationError("Unsupported resource status.")
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 500:
+            raise RegistryValidationError("Search limit must be an integer from 1 to 500.")
+        if query is not None:
+            if not isinstance(query, str):
+                raise RegistryValidationError("Search query must be text.")
+            query = query.strip()
+            if len(query) > 160:
+                raise RegistryValidationError("Search query must not exceed 160 characters.")
+
+        clauses: list[str] = []
+        parameters: list[object] = []
+        if domain is not None:
+            clauses.append("domain = ?")
+            parameters.append(domain)
+        if status is not None:
+            clauses.append("status = ?")
+            parameters.append(status)
+        if query:
+            escaped = (
+                query.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            clauses.append("(resource_id = ? COLLATE NOCASE OR name LIKE ? ESCAPE '\\\\' COLLATE NOCASE)")
+            parameters.extend((query, f"%{escaped}%"))
+
+        sql = (
+            "SELECT resource_id, domain, name, status, created_at "
+            "FROM library_resources"
+        )
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += " ORDER BY domain, sequence LIMIT ?"
+        parameters.append(limit)
+
+        with self._connect() as connection:
+            rows = connection.execute(sql, parameters).fetchall()
+        return tuple(
+            ResourceIdentity(
+                resource_id=row["resource_id"],
+                domain=row["domain"],
+                name=row["name"],
+                status=row["status"],
+                created_at=row["created_at"],
+            )
+            for row in rows
+        )
