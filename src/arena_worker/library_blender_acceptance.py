@@ -66,7 +66,7 @@ def validate_blender_inspection_acceptance(
     signing_key: bytes,
     expected_pointer_bits: int | None = None,
 ) -> BlenderInspectionAcceptanceReport:
-    """Accept only a deferred .blend after CORE, report, and HMAC checks pass.
+    """Accept a .blend after CORE, header, report, and HMAC checks pass.
 
     The signing key must be supplied by the trusted host-side verifier. A
     caller-controlled key is not a trust anchor. Acceptance means only that
@@ -103,8 +103,8 @@ def validate_blender_inspection_acceptance(
 
     if (
         not isinstance(resource.specialized, BlendHeaderReport)
-        or not resource.specialized.inspection_required
-        or resource.result != "deferred"
+        or not (resource.specialized.eligible or resource.specialized.inspection_required)
+        or resource.result not in {"passed", "deferred"}
     ):
         return BlenderInspectionAcceptanceReport(
             "BLOCKED", False, False, False, core_result, domain_result, None,
