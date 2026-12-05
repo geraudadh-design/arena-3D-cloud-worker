@@ -55,6 +55,18 @@ def build_mission_request(raw: str) -> dict:
             "authorization": "READ_ONLY",
             "target": "TEST",
         }
+    elif action == "gateway_test_fixture_readback":
+        if set(payload) != {"action", "authorization", "target"}:
+            raise ValueError("MISSION_SCHEMA_INVALID")
+        if payload.get("authorization") != "READ_ONLY":
+            raise ValueError("MISSION_AUTHORIZATION_INVALID")
+        if payload.get("target") != "TEST":
+            raise ValueError("MISSION_TARGET_NOT_ALLOWED")
+        mission_fields = {
+            "action": action,
+            "authorization": "READ_ONLY",
+            "target": "TEST",
+        }
     elif action == "gateway_test_transfer_roundtrip":
         if set(payload) != {"action", "authorization", "target"}:
             raise ValueError("MISSION_SCHEMA_INVALID")
@@ -181,6 +193,84 @@ def run_gateway_test_diagnostics(gateway: DriveGatewayClient) -> dict:
     }
 
 
+def run_gateway_test_fixture_readback(gateway: DriveGatewayClient) -> dict:
+    """Verify the already-present harmless TEST fixture without uploading anything."""
+    stage = "PING"
+    fixture_name = "ARENA_TEST_GATEWAY_ROUNDTRIP.txt"
+    expected_content = (
+        b"ARENA TEST GATEWAY ROUNDTRIP\n"
+        b"Purpose: validate TEST-only upload and download integrity.\n"
+        b"This harmless fixture contains no personal or production data.\n"
+    )
+    import hashlib
+
+    expected_sha256 = hashlib.sha256(expected_content).hexdigest()
+    try:
+        ping = gateway.ping()
+        if (
+            ping.get("ok") is not True
+            or ping.get("service") != "ARENA_DRIVE_GATEWAY"
+            or ping.get("version") != "1.2.3"
+            or ping.get("status") != "ONLINE"
+        ):
+            raise GatewayError("TEST_GATEWAY_PING_UNEXPECTED")
+
+        stage = "INVENTORY"
+        inventory = gateway.inventory(max_depth=2, max_items=100)
+        entries = inventory.get("entries") if isinstance(inventory, dict) else None
+        if not isinstance(entries, list) or any(not isinstance(item, dict) for item in entries):
+            raise GatewayError("TEST_GATEWAY_INVENTORY_RESPONSE_INVALID")
+
+        matches = [
+            item for item in entries
+            if item.get("type") == "file" and item.get("name") == fixture_name
+        ]
+        if len(matches) != 1:
+            raise GatewayError("TEST_GATEWAY_FIXTURE_MATCH_COUNT_INVALID")
+
+        item = matches[0]
+        file_id = item.get("id") or item.get("fileId")
+        file_size = item.get("size") if item.get("size") is not None else item.get("fileSize")
+        if not isinstance(file_id, str) or not file_id:
+            raise GatewayError("TEST_GATEWAY_FIXTURE_ID_INVALID")
+        if file_size != len(expected_content):
+            raise GatewayError("TEST_GATEWAY_FIXTURE_SIZE_INVALID")
+
+        stage = "DOWNLOAD"
+        downloaded = gateway.download_bytes(file_id)
+        stage = "READBACK_INTEGRITY"
+        actual_sha256 = hashlib.sha256(downloaded).hexdigest()
+        if downloaded != expected_content or actual_sha256 != expected_sha256:
+            raise GatewayError("TEST_GATEWAY_FIXTURE_CONTENT_MISMATCH")
+    except Exception as exc:
+        raise GatewayError(
+            f"TEST_GATEWAY_FIXTURE_READBACK_FAILED_AT_{stage}_{type(exc).__name__}"
+        ) from None
+
+    return {
+        "status": "COMPLETED",
+        "action": "gateway_test_fixture_readback",
+        "target": "TEST",
+        "file_name": fixture_name,
+        "file_id": file_id,
+        "file_size": len(expected_content),
+        "sha256": expected_sha256,
+        "verification": {
+            "existing_file_found": True,
+            "download_readback": "VERIFIED",
+            "byte_for_byte_match": True,
+        },
+        "safety": {
+            "read_only": True,
+            "test_only": True,
+            "file_contents_downloaded_for_verification": True,
+            "files_created_or_modified": False,
+            "production_accessed": False,
+            "command_center_contacted": False,
+        },
+    }
+
+
 def run_gateway_test_transfer_roundtrip(gateway: DriveGatewayClient) -> dict:
     """Upload one harmless fixture to the pinned TEST Drive and verify read-back."""
     stage = "PING"
@@ -254,13 +344,19 @@ def main() -> int:
 
         if command_requested:
             mission = build_mission_request(raw_request)
-            if mission["action"] in ("gateway_test_diagnostics", "gateway_test_transfer_roundtrip"):
+            if mission["action"] in (
+                "gateway_test_diagnostics",
+                "gateway_test_fixture_readback",
+                "gateway_test_transfer_roundtrip",
+            ):
                 gateway_config = GatewayConfig.from_env()
                 if gateway_config.url != TEST_GATEWAY_URL:
                     raise GatewayError("GATEWAY_URL_DOES_NOT_MATCH_PINNED_TEST_DEPLOYMENT")
                 gateway = DriveGatewayClient(gateway_config)
                 if mission["action"] == "gateway_test_diagnostics":
                     result = run_gateway_test_diagnostics(gateway)
+                elif mission["action"] == "gateway_test_fixture_readback":
+                    result = run_gateway_test_fixture_readback(gateway)
                 else:
                     result = run_gateway_test_transfer_roundtrip(gateway)
                 print(json.dumps(result, sort_keys=True))

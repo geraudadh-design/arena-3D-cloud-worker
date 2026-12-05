@@ -8,6 +8,7 @@ from arena_worker.worker_cli import (
     build_mission_request,
     require_idle_queue,
     run_gateway_test_diagnostics,
+    run_gateway_test_fixture_readback,
     run_gateway_test_transfer_roundtrip,
 )
 
@@ -172,6 +173,59 @@ class GatewayTestDiagnosticsTests(unittest.TestCase):
         with self.assertRaisesRegex(GatewayError, "TEST_GATEWAY_LIST_RESPONSE_INVALID"):
             run_gateway_test_diagnostics(self.gateway)
         self.gateway.inventory.assert_not_called()
+
+
+class GatewayTestFixtureReadbackTests(unittest.TestCase):
+    def setUp(self):
+        self.gateway = Mock()
+        self.content = (
+            b"ARENA TEST GATEWAY ROUNDTRIP\n"
+            b"Purpose: validate TEST-only upload and download integrity.\n"
+            b"This harmless fixture contains no personal or production data.\n"
+        )
+        self.gateway.ping.return_value = {
+            "ok": True, "service": "ARENA_DRIVE_GATEWAY",
+            "version": "1.2.3", "status": "ONLINE",
+        }
+        self.gateway.inventory.return_value = {
+            "ok": True,
+            "entries": [{
+                "type": "file",
+                "name": "ARENA_TEST_GATEWAY_ROUNDTRIP.txt",
+                "id": "known-test-file-id",
+                "size": 151,
+            }],
+            "truncated": False,
+        }
+        self.gateway.download_bytes.return_value = self.content
+
+    def test_verifies_existing_fixture_without_uploading(self):
+        result = run_gateway_test_fixture_readback(self.gateway)
+        self.gateway.ping.assert_called_once_with()
+        self.gateway.inventory.assert_called_once_with(max_depth=2, max_items=100)
+        self.gateway.download_bytes.assert_called_once_with("known-test-file-id")
+        self.gateway.upload_bytes.assert_not_called()
+        self.assertEqual(result["status"], "COMPLETED")
+        self.assertTrue(result["verification"]["byte_for_byte_match"])
+        self.assertTrue(result["safety"]["read_only"])
+        self.assertFalse(result["safety"]["files_created_or_modified"])
+
+    def test_rejects_missing_or_duplicate_fixture(self):
+        self.gateway.inventory.return_value["entries"] = []
+        with self.assertRaisesRegex(
+            GatewayError, "FAILED_AT_INVENTORY_GatewayError"
+        ):
+            run_gateway_test_fixture_readback(self.gateway)
+        self.gateway.download_bytes.assert_not_called()
+        self.gateway.upload_bytes.assert_not_called()
+
+    def test_rejects_content_mismatch(self):
+        self.gateway.download_bytes.return_value = b"unexpected content"
+        with self.assertRaisesRegex(
+            GatewayError, "FAILED_AT_READBACK_INTEGRITY_GatewayError"
+        ):
+            run_gateway_test_fixture_readback(self.gateway)
+        self.gateway.upload_bytes.assert_not_called()
 
 
 class GatewayTestTransferRoundtripTests(unittest.TestCase):
