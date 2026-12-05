@@ -65,13 +65,24 @@ def build_secure_blender_command(
     source_stat, output_stat = source.stat(), output.stat()
     if (source_stat.st_uid, source_stat.st_gid) != (uid, gid):
         raise BlenderContainerConfigError("Input owner must match container UID/GID.")
-    if not source_stat.st_mode & stat.S_IRUSR:
+    source_mode = stat.S_IMODE(source_stat.st_mode)
+    if not source_mode & stat.S_IRUSR:
         raise BlenderContainerConfigError("Input must be owner-readable.")
+    if source_stat.st_nlink != 1:
+        raise BlenderContainerConfigError("Input must not be a hard-linked file.")
+    if source_mode & (stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH):
+        raise BlenderContainerConfigError("Input must be non-writable and non-executable.")
     if (output_stat.st_uid, output_stat.st_gid) != (uid, gid):
         raise BlenderContainerConfigError("Output owner must match container UID/GID.")
-    if output_stat.st_mode & (stat.S_IWUSR | stat.S_IXUSR) != (stat.S_IWUSR | stat.S_IXUSR):
+    output_mode = stat.S_IMODE(output_stat.st_mode)
+    if output_mode & (stat.S_IWUSR | stat.S_IXUSR) != (stat.S_IWUSR | stat.S_IXUSR):
         raise BlenderContainerConfigError("Output must be owner-writable and searchable.")
-    if output in source.parents or "," in str(source) or "," in str(output):
+    if output_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise BlenderContainerConfigError("Output must not be group- or world-writable.")
+    if (
+        output in source.parents
+        or any("," in str(path) or "\\n" in str(path) or "\\r" in str(path) for path in (source, output))
+    ):
         raise BlenderContainerConfigError("Unsafe mount path relationship or delimiter.")
     if _sha256(source) != expected_sha256:
         raise BlenderContainerConfigError("Input SHA-256 mismatch.")
