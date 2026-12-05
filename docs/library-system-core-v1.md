@@ -87,6 +87,8 @@ The catalogue is a derived index of metadata. It is rebuildable from authoritati
 
 The initial local validation engine accepts an explicit local file path and checks regular-file presence, byte size, SHA-256, extension/format, usage-rights status, and required dependency presence, lifecycle state, and supported SemVer constraints. It does not resolve the storage locator, access Drive, modify the file, or change the manifest lifecycle state. Supported dependency constraints are exact SemVer, `>=`, `<=`, `>`, `<`, and `*`; unsupported constraints fail closed.
 
+The Blender-specific header validator reads only the fixed 12-byte `.blend` header. It checks the `BLENDER` signature, pointer width, byte order, embedded Blender major/minor version, and declared compatibility expression (`X.Y.x`, exact `X.Y.Z`, or comma-separated comparisons). It never launches Blender or loads a project, so it does not execute embedded scripts or inspect scene internals.
+
 ## 10. Safety rules
 
 1. Never overwrite an existing source asset.
