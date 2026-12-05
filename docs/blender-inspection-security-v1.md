@@ -127,3 +127,14 @@ This design does not authorize Drive access, asset downloads, uploads, migration
 The initial Python policy gate is implemented in `arena_worker.library_isolation`. It accepts an `IsolationEvidence` attestation and blocks launch unless the evidence source is the trusted launcher and every required control is explicitly true: network disabled, secrets absent, production mounts absent, read-only input, unprivileged identity, disposable worker, enforced resource limits, verified pinned runtime, auto-execution disabled, and isolated report output.
 
 This is a decision gate only. It does not enforce any operating-system control, create a container, inspect mounts, remove secrets, disable network access, or launch Blender. A caller-created or self-asserted evidence object is not proof of isolation. The future runner must generate this evidence only after independently enforcing and verifying the controls. Until that trusted runner exists, no real untrusted `.blend` file may be opened by the inspection feature.
+
+
+## 11. Container command builder (implemented; execution disabled)
+
+The module `arena_worker.library_blender_container` validates a local input file, verifies its SHA-256, requires an empty existing output directory, requires a container image pinned by digest, and builds a Docker argument vector without using a shell. The generated command requests:
+- `--network none`, read-only container root, dropped Linux capabilities, and `no-new-privileges`;
+- a non-root numeric UID/GID, PID/memory/CPU/file-descriptor limits;
+- a temporary `/tmp`, a read-only bind mount for the verified project, and a separate output mount;
+- Blender background mode with `--disable-autoexec`, invoking only the inspector script baked into the pinned image.
+
+The builder never invokes Docker and does not itself prove that Docker, its daemon, the host, or the image are trustworthy. The image and inspector script have not yet been built or pinned. A dedicated disposable host with no secrets or production mounts is still required; access to a privileged Docker daemon is itself a high-trust boundary. Do not execute the generated command against untrusted projects until the image provenance, host boundary, report schema, and runtime tests have been reviewed.
