@@ -86,12 +86,14 @@ class BlenderAttestationTests(unittest.TestCase):
         self.assertTrue(result.eligible)
         self.assertEqual(result.result, "passed")
         self.assertEqual(len(result.attestation_sha256), 64)
+        self.assertEqual(result.key_id, hashlib.sha256(KEY).hexdigest()[:16])
 
     def test_rejects_wrong_signing_key(self):
         self.create()
         result = self.validate(signing_key=b"X" * 32)
         self.assertFalse(result.eligible)
         self.assertIn("signature_mismatch", result.errors)
+        self.assertIn("key_id_mismatch", result.errors)
 
     def test_rejects_source_file_change(self):
         self.create()
@@ -122,6 +124,14 @@ class BlenderAttestationTests(unittest.TestCase):
         self.create()
         result = self.validate(run_id="another-run")
         self.assertIn("run_id_mismatch", result.errors)
+
+    def test_rejects_malformed_key_id(self):
+        self.create()
+        data = json.loads(self.attestation_path.read_text(encoding="utf-8"))
+        data["payload"]["key_id"] = "not-a-key-id"
+        self.attestation_path.write_text(json.dumps(data), encoding="utf-8")
+        result = self.validate()
+        self.assertIn("attestation_key_id_invalid", result.errors)
 
     def test_rejects_tampered_signature(self):
         self.create()
