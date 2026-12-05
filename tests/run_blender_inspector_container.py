@@ -92,6 +92,8 @@ subprocess.run(
 report_path = output_directory / "report.json"
 if not report_path.is_file() or report_path.is_symlink():
     raise SystemExit("Inspector did not create the expected report.")
+if {item.name for item in output_directory.iterdir()} != {"report.json"}:
+    raise SystemExit("Inspector created unexpected output files.")
 validation = validate_blender_inspection_evidence(
     report_path,
     compatibility_ranges=("5.0.x",),
