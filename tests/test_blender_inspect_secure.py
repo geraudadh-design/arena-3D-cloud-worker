@@ -3,7 +3,6 @@ import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
-from pathlib import Path
 from types import SimpleNamespace
 
 SCRIPT = Path(__file__).resolve().parents[1] / "src" / "arena_worker" / "blender_inspect_secure.py"
@@ -38,7 +37,7 @@ class BlenderInspectorSecureTests(unittest.TestCase):
         self.assertNotIn("filepath", report)
         self.assertNotIn("custom_properties", report)
 
-    def _parse_with_temporary_paths(self, payload=b"\\x28\\xb5\\x2f\\xfd" + b"12345678"):
+    def _parse_with_temporary_paths(self, payload=bytes.fromhex("28b52ffd") + b"12345678"):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
@@ -76,7 +75,7 @@ class BlenderInspectorSecureTests(unittest.TestCase):
         link = input_path.parent / "linked.blend"
         link.symlink_to(input_path)
         MODULE.INPUT_PATH = link
-        with self.assertRaisesRegex(ValueError, "PATHS_NOT_FIXED"):
+        with self.assertRaisesRegex(ValueError, "SYMLINK"):
             MODULE._parse_paths([str(link), str(output_path)])
 
     def test_collection_iteration_is_bounded(self):
