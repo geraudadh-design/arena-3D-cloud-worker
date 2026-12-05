@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .library_blend_validation import BlendHeaderReport, validate_blend_header
+from .library_domain_validation import DomainPolicyReport, validate_domain_declaration
 from .library_validation import ValidationReport, validate_local_asset
 
 
@@ -14,6 +15,7 @@ class LibraryResourceReport:
     """Combined validation evidence; never mutates files or manifest lifecycle."""
 
     core: ValidationReport
+    domain_policy: DomainPolicyReport
     specialized: BlendHeaderReport | None
     result: str
     eligible: bool
@@ -24,6 +26,7 @@ class LibraryResourceReport:
             "result": self.result,
             "eligible": self.eligible,
             "core": self.core.as_dict(),
+            "domain_policy": self.domain_policy.as_dict(),
             "specialized": self.specialized.as_dict() if self.specialized else None,
         }
 
@@ -45,6 +48,7 @@ def validate_library_resource(
     core = validate_local_asset(
         manifest, asset_path, schema, dependency_manifests=dependency_manifests
     )
+    domain_policy = validate_domain_declaration(manifest)
     specialized: BlendHeaderReport | None = None
 
     asset_format = manifest["asset"]["format"].casefold()
@@ -60,11 +64,12 @@ def validate_library_resource(
             expected_pointer_bits=expected_pointer_bits,
         )
 
-    eligible = core.eligible and (
+    eligible = core.eligible and domain_policy.eligible and (
         specialized is None or specialized.eligible
     )
     return LibraryResourceReport(
         core=core,
+        domain_policy=domain_policy,
         specialized=specialized,
         result="passed" if eligible else "failed",
         eligible=eligible,
