@@ -32,7 +32,7 @@ class TruncatedStorage:
         self.wrapped = wrapped
 
     def stat(self, locator):
-        return StorageObjectStat(size_bytes=10, is_regular_file=True)
+        return self.wrapped.stat(locator)
 
     from contextlib import contextmanager
 
