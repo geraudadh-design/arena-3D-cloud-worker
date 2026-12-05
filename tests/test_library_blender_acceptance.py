@@ -122,14 +122,25 @@ class BlenderInspectionAcceptanceTests(unittest.TestCase):
         self.assertTrue(any(error.startswith("report:") for error in result.errors))
         self.assertTrue(any(error.startswith("attestation:") for error in result.errors))
 
-    def test_refuses_to_reinspect_already_header_valid_raw_file(self):
+    def test_raw_header_valid_file_still_requires_and_accepts_signed_structure_evidence(self):
         raw = b"BLENDER-v5000" + b"synthetic raw body"
         self.asset_path.write_bytes(raw)
         self.manifest["asset"]["size_bytes"] = len(raw)
         self.manifest["asset"]["sha256"] = hashlib.sha256(raw).hexdigest()
+        self.report_path.write_text(json.dumps(report_for(raw)), encoding="utf-8")
+        self.attestation_path.write_bytes(create_blender_inspection_attestation(
+            self.report_path,
+            self.asset_path,
+            image_digest=IMAGE,
+            inspector_version=INSPECTOR,
+            run_id=RUN_ID,
+            signing_key=KEY,
+        ))
         result = self.validate()
-        self.assertEqual(result.status, "BLOCKED")
-        self.assertIn("inspection_not_deferred", result.errors)
+        self.assertEqual(result.status, "DOMAIN_VALID")
+        self.assertTrue(result.accepted)
+        self.assertTrue(result.domain_valid)
+        self.assertFalse(result.production_eligible)
 
     def test_manifest_compatibility_failure_blocks_acceptance(self):
         self.manifest["compatibility"][0]["version_range"] = "4.2.x"
