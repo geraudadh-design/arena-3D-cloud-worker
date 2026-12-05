@@ -57,6 +57,17 @@ class BlenderInspectionEvidenceTests(unittest.TestCase):
             expected_source_sha256="a" * 64,
         )
         self.assertTrue(result.eligible)
+        self.assertEqual(result.source_size_bytes, 123)
+        self.assertEqual(result.source_sha256, "a" * 64)
+
+    def test_rejects_incomplete_expected_source_identity(self):
+        self.write(valid_report())
+        result = validate_blender_inspection_evidence(
+            self.path,
+            compatibility_ranges=("5.0.x",),
+            expected_source_sha256="a" * 64,
+        )
+        self.assertIn("expected_source_identity_incomplete", result.errors)
 
     def test_rejects_source_size_mismatch(self):
         self.write(valid_report())
