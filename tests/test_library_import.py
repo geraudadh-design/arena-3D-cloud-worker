@@ -162,6 +162,20 @@ class LibraryImporterTests(unittest.TestCase):
         self.assertNotIn("sha256/", serialized)
         self.assertNotIn("token", serialized.lower())
 
+    def test_rejects_same_or_nested_artifact_and_manifest_roots(self):
+        with self.assertRaises(ImportConfigurationError):
+            LibraryImporter(
+                environment="test", artifact_root=self.artifacts,
+                manifest_root=self.artifacts, schema_path=SCHEMA, registry=self.registry,
+            )
+        nested = self.artifacts / "manifests"
+        nested.mkdir()
+        with self.assertRaises(ImportConfigurationError):
+            LibraryImporter(
+                environment="test", artifact_root=self.artifacts,
+                manifest_root=nested, schema_path=SCHEMA, registry=self.registry,
+            )
+
     def test_rejects_symlinked_destination_root(self):
         link = self.root / "artifact-link"
         link.symlink_to(self.artifacts, target_is_directory=True)
