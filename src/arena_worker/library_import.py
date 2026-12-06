@@ -307,33 +307,33 @@ class LibraryImporter:
                 try:
                     shard_fd = _ensure_child_directory(hash_root_fd, shard)
                     try:
-                        os.link(temporary_path.name, object_name, src_dir_fd=artifact_fd, dst_dir_fd=shard_fd, follow_symlinks=False)
-                    except FileExistsError:
-                        # A content-address collision is reusable only after a full read-back.
-                        existing_fd = os.open(
-                            object_name,
-                            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0),
-                            dir_fd=shard_fd,
-                        )
                         try:
-                            existing_stat = os.fstat(existing_fd)
-                            if not stat.S_ISREG(existing_stat.st_mode):
-                                os.close(existing_fd)
-                                raise ImportConflictError("Existing content-addressed object is not a regular file.")
-                            existing_hash = hashlib.sha256()
-                            existing_size = 0
-                            with os.fdopen(existing_fd, "rb") as existing_stream:
-                                for chunk in iter(lambda: existing_stream.read(self.chunk_size), b""):
-                                    existing_size += len(chunk)
-                                    existing_hash.update(chunk)
-                            if existing_size != copied or existing_hash.hexdigest() != hexdigest:
-                                raise ImportConflictError("Existing content-addressed object failed integrity verification.")
-                        except OSError as exc:
-                            raise ImportConflictError("Existing content-addressed object cannot be verified.") from exc
-                    os.fsync(shard_fd)
-                    os.fsync(hash_root_fd)
-                finally:
-                    os.close(shard_fd)
+                            os.link(temporary_path.name, object_name, src_dir_fd=artifact_fd, dst_dir_fd=shard_fd, follow_symlinks=False)
+                        except FileExistsError:
+                            # A content-address collision is reusable only after a full read-back.
+                            existing_fd = os.open(
+                                object_name,
+                                os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0),
+                                dir_fd=shard_fd,
+                            )
+                            try:
+                                existing_stat = os.fstat(existing_fd)
+                                if not stat.S_ISREG(existing_stat.st_mode):
+                                    raise ImportConflictError("Existing content-addressed object is not a regular file.")
+                                existing_hash = hashlib.sha256()
+                                existing_size = 0
+                                with os.fdopen(existing_fd, "rb") as existing_stream:
+                                    for chunk in iter(lambda: existing_stream.read(self.chunk_size), b""):
+                                        existing_size += len(chunk)
+                                        existing_hash.update(chunk)
+                                if existing_size != copied or existing_hash.hexdigest() != hexdigest:
+                                    raise ImportConflictError("Existing content-addressed object failed integrity verification.")
+                            except OSError as exc:
+                                raise ImportConflictError("Existing content-addressed object cannot be verified.") from exc
+                        os.fsync(shard_fd)
+                        os.fsync(hash_root_fd)
+                    finally:
+                        os.close(shard_fd)
                 finally:
                     os.close(hash_root_fd)
             finally:
