@@ -180,6 +180,10 @@ class LibraryImporter:
         self.environment = environment
         self.artifact_root = _check_real_directory(artifact_root, "Artifact root")
         self.manifest_root = _check_real_directory(manifest_root, "Manifest root")
+        if (self.artifact_root == self.manifest_root
+                or self.artifact_root in self.manifest_root.parents
+                or self.manifest_root in self.artifact_root.parents):
+            raise ImportConfigurationError("Artifact and manifest roots must be separate, non-nested directories.")
         self.schema_path = Path(schema_path).absolute()
         self.registry = registry
         self.max_size_bytes = max_size_bytes
@@ -427,6 +431,8 @@ class LibraryImporter:
                 size_bytes=copied,
                 manifest_name=manifest_name,
             )
+        except OSError as exc:
+            raise LibraryImportError("A filesystem operation failed during import.") from exc
         finally:
             if source_fd >= 0:
                 os.close(source_fd)
