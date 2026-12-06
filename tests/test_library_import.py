@@ -200,8 +200,6 @@ class LibraryImporterTests(unittest.TestCase):
 
 
     def test_interruption_before_identity_reservation_leaves_reusable_orphan_blob(self):
-        from arena_worker import library_import as importer_module
-
         real_allocate = self.registry.allocate
         with patch.object(self.registry, "allocate", side_effect=RuntimeError("simulated interruption")):
             with self.assertRaises(RuntimeError):
@@ -239,7 +237,6 @@ class LibraryImporterTests(unittest.TestCase):
         # Blob publication and permanent ID reservation happened, but no manifest
         # became visible. The reserved ID is intentionally not recycled.
         self.assertEqual(self.registry.list_ids(), ("MAT-000001",))
-        self.assertIsNone(self.registry.get("MAT-000001") if False else None)
         self.assertFalse((self.manifests / "MAT-000001.json").exists())
 
         recovered = self.import_sample(name="Retry after interruption")
