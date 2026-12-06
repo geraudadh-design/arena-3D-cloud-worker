@@ -44,11 +44,10 @@ class LibraryImporterTests(unittest.TestCase):
         self.source.write_bytes(b"ARENA-test-content")
 
     def import_sample(self, **kwargs):
+        domain = kwargs.pop("domain", "material")
+        name = kwargs.pop("name", "Sample material")
         return self.importer.import_file(
-            self.source,
-            domain="material",
-            name="Sample material",
-            **kwargs,
+            self.source, domain=domain, name=name, **kwargs,
         )
 
     def test_import_creates_immutable_blob_and_draft_manifest(self):
