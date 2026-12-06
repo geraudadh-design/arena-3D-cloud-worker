@@ -1,6 +1,6 @@
 # ARENA Library Import Workflow V1
 
-**Status:** Stage 11 design baseline. TEST-only local import; no production storage, Drive, publication, or automatic validation.
+**Status:** Stage 11 implemented and CI-accepted on commit `264c8a2`. TEST-only local import; no production storage, Drive, publication, or automatic validation.
 
 ## 1. Purpose
 
@@ -70,7 +70,7 @@ The filesystem artifact, manifest, and SQLite registry cannot be committed atomi
 - Failure after artifact publication but before ID allocation: an unreferenced immutable blob may remain; it is safe and can be reconciled later.
 - Failure after ID allocation but before manifest creation: the ID remains permanently reserved and is not reused. The draft registry row is an incomplete import requiring explicit repair/reconciliation; it must not be silently deleted.
 - Manifest creation collision: fail without overwriting. The allocated ID remains reserved.
-- Failure after manifest creation: the manifest remains `draft`; the next catalogue startup performs its normal consistency/recovery checks.
+- Failure after manifest creation: the manifest remains `draft`; the next catalogue startup performs its normal consistency/recovery checks. This recovery path is covered by failure injection after atomic manifest publication and before strict read-back.
 - A repeated import is not assumed idempotent by filename. A future explicit idempotency design may use a caller-supplied import key, but V1 must not silently merge distinct metadata records just because their bytes match.
 
 No automatic garbage collection, blob deletion, registry deletion, or manifest overwrite is permitted.
@@ -99,11 +99,15 @@ Tests must cover:
 - manifest schema validation and unknown rights/provenance handling;
 - registry identity allocation and draft-only manifest status;
 - manifest collision without overwrite;
-- failure injection at every sequence boundary and documented orphan/incomplete-draft behavior;
+- failure injection before identity reservation (orphan immutable blob is safely reused), after identity reservation but before manifest publication (ID remains reserved and is never reused), and after manifest publication but before read-back (catalogue recovers the persisted draft);
 - receipt does not expose absolute paths, credentials, or private locators;
 - importer does not call Gateway, Drive, lifecycle promotion, or deletion APIs.
 
-## 9. Explicit non-goals
+## 9. Acceptance result
+
+The V1 implementation passed the complete CI workflows on commit `264c8a2` for both push and pull-request events. Worker CI validated the Python safety suite, pinned Blender 5.0.1 runtime, and headless synthetic render. Blender Inspector CI validated fixture generation, digest-pinned container build, read-only input/report mounts, and restricted inspector execution. Stage 11 is accepted; the importer remains TEST-only and draft-only.
+
+## 10. Explicit non-goals
 
 Stage 11 does not:
 - connect to or call the production Apps Script Gateway;
