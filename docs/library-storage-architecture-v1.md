@@ -170,3 +170,26 @@ This stage does not:
 - populate the library with real resources;
 - make the catalogue download binaries during search;
 - authorize the import workflow (Stage 11) or library population (Stage 12).
+
+## 11. Deployment confirmation and current verification record
+
+On 2026-12-06, the project owner confirmed that the deployed Web App is intended to use Gateway V1.2.3. This is an owner-provided confirmation; it is not an independent runtime attestation of the deployed source or Script Properties.
+
+The supplied V1.2.3 source uses one set of Script Property names for the Gateway token and Drive root/folder IDs. It does not define an explicit TEST/PRODUCTION environment selector or separate property namespaces. Apps Script deployments created from the same script project share that project's Script Properties. Therefore, a second deployment/version of the same project is not, by itself, a TEST/PRODUCTION isolation boundary.
+
+Before any Drive adapter can be enabled, the TEST endpoint must be shown to belong to a separately isolated TEST Apps Script project (or an equivalently strong separate credential/property boundary), with:
+- a TEST-only Gateway token;
+- a TEST-only Drive root and INBOX/OUTBOX/TEMP folders;
+- no production Drive IDs or credentials in its Script Properties;
+- a distinct TEST Web App URL;
+- verified read-only behavior for the intended test folder.
+
+No token, folder ID, or secret value should be copied into the repository or chat. A redacted settings view showing only property names and a clear indication that the TEST project has its own values is sufficient for the next review.
+
+### CI verification on branch head `90cc1e6c9b20f9a55e0eb13a9ef9f5074998918dd972de34ed82d0dc867f0fd3`
+
+Both GitHub Actions workflows completed successfully:
+- **ARENA Worker CI** (run 47634971253): Python safety tests passed; pinned Blender 5.0.1 installation and headless synthetic render passed.
+- **ARENA Blender Inspector Container** (run 47634971279): fixture generation, digest-pinned image build, restricted mounts, and inspector execution all passed.
+
+This supersedes the earlier cancelled workflow attempts. It does not establish live Apps Script or Drive behavior.
