@@ -1,6 +1,6 @@
 # ARENA Drive Gateway — protocol proposal
 
-**Status: design proposal, not deployed.** This contract must be reconciled against the exact current Apps Script Command Center source before implementation.
+**Status: legacy design proposal; superseded for the current Gateway transfer path.** The supplied `Code.gs` + `TransferV1.gs` V1.2.3 sources were reconciled in `docs/drive-gateway-reconciled-contract-v1.2.3.md`. This proposal's `drive_stat` / `drive_read_chunk` / resumable-upload action names are not implemented by that source pair and must not be used as the current protocol. Deployment identity and live behavior remain unverified.
 
 ## Compatibility rule
 
