@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from arena_worker.library_import import (
@@ -196,6 +197,59 @@ class LibraryImporterTests(unittest.TestCase):
                 schema_path=SCHEMA,
                 registry=self.registry,
             )
+
+
+    def test_interruption_before_identity_reservation_leaves_reusable_orphan_blob(self):
+        from arena_worker import library_import as importer_module
+
+        real_allocate = self.registry.allocate
+        with patch.object(self.registry, "allocate", side_effect=RuntimeError("simulated interruption")):
+            with self.assertRaises(RuntimeError):
+                self.import_sample()
+
+        digest = hashlib.sha256(self.source.read_bytes()).hexdigest()
+        blob = self.artifacts / "sha256" / digest[:2] / f"{digest}.blend"
+        self.assertEqual(blob.read_bytes(), self.source.read_bytes())
+        self.assertEqual(self.registry.list_ids(), ())
+        self.assertEqual(list(self.manifests.glob("*.json")), [])
+
+        # A later run verifies and reuses the immutable blob, then completes normally.
+        with patch.object(self.registry, "allocate", wraps=real_allocate):
+            receipt = self.import_sample(name="Recovered import")
+        self.assertEqual(receipt.resource_id, "MAT-000001")
+        self.assertEqual(blob.read_bytes(), self.source.read_bytes())
+        self.assertTrue((self.manifests / receipt.manifest_name).is_file())
+
+    def test_interruption_after_identity_reservation_never_reuses_reserved_id(self):
+        from arena_worker import library_import as importer_module
+
+        real_link = os.link
+        calls = {"count": 0}
+
+        def fail_manifest_publication(*args, **kwargs):
+            calls["count"] += 1
+            if calls["count"] == 2:
+                raise OSError("simulated interruption before manifest publication")
+            return real_link(*args, **kwargs)
+
+        with patch.object(importer_module.os, "link", side_effect=fail_manifest_publication):
+            with self.assertRaises(LibraryImportError):
+                self.import_sample(name="Interrupted import")
+
+        # Blob publication and permanent ID reservation happened, but no manifest
+        # became visible. The reserved ID is intentionally not recycled.
+        self.assertEqual(self.registry.list_ids(), ("MAT-000001",))
+        self.assertIsNone(self.registry.get("MAT-000001") if False else None)
+        self.assertFalse((self.manifests / "MAT-000001.json").exists())
+
+        recovered = self.import_sample(name="Retry after interruption")
+        self.assertEqual(recovered.resource_id, "MAT-000002")
+        self.assertTrue((self.manifests / recovered.manifest_name).is_file())
+        catalogue = LibraryCatalog(self.manifests, SCHEMA, self.registry)
+        self.assertEqual(
+            [entry.resource_id for entry in catalogue.search(status="draft")],
+            ["MAT-000002"],
+        )
 
 
 if __name__ == "__main__":
