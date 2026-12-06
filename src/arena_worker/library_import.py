@@ -71,8 +71,8 @@ _DOMAIN_PREFIX = {
 }
 _SOURCE_TYPES = {"created_in_house", "licensed", "user_supplied", "public_domain", "unknown"}
 _RIGHTS_STATUSES = {"owned", "licensed", "public_domain", "user_authorized", "unknown", "restricted"}
-_SEMVER = re.compile(r"^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
-_NAME = re.compile(r"^[^/\\\\\x00]{1,160}$")
+_SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+_NAME = re.compile(r"^[^/\\\x00]{1,160}$")
 _TAG = re.compile(r"^[^\x00]{1,40}$")
 
 
