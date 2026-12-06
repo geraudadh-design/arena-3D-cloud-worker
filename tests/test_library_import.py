@@ -15,6 +15,7 @@ from arena_worker.library_import import (
     LibraryImporter,
 )
 from arena_worker.library_registry import LibraryRegistry
+from arena_worker.library_catalog import LibraryCatalog
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,6 +77,14 @@ class LibraryImporterTests(unittest.TestCase):
         self.assertNotIn("validation", manifest)
         self.assertEqual(self.registry.get(receipt.resource_id).status, "draft")
         self.assertEqual(manifest_path.stat().st_mode & 0o777, 0o600)
+
+    def test_imported_draft_is_visible_in_metadata_catalogue_only(self):
+        receipt = self.import_sample(tags=["draft-import"])
+        catalogue = LibraryCatalog(self.manifests, SCHEMA, self.registry)
+        results = catalogue.search(query="Sample material", status="draft")
+        self.assertEqual([item.resource_id for item in results], [receipt.resource_id])
+        self.assertEqual(results[0].status, "draft")
+        self.assertEqual(results[0].format, "blend")
 
     def test_import_uses_content_address_and_does_not_overwrite_existing_blob(self):
         first = self.import_sample()
