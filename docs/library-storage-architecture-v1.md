@@ -14,7 +14,7 @@ Stage 10 establishes:
 - strict TEST/PRODUCTION separation;
 - a local TEST adapter as the first implementation target.
 
-Google Drive integration is not enabled by this design. It requires reconciliation with the exact deployed Apps Script Command Center source and its real request/response contract.
+Google Drive integration is not enabled by this design. The supplied Apps Script source pair has been reconciled at source level, but the deployed `/exec` version and its TEST/PRODUCTION identity remain unverified.
 
 ## 2. Existing repository facts and constraints
 
@@ -23,11 +23,12 @@ The current CORE manifest schema permits the providers `google_drive`, `local_ar
 The current `LibraryCatalog` reads manifests and checks their identity/status against SQLite. It does not fetch binary assets. The SQLite `LibraryRegistry` allocates permanent identities and stores lifecycle metadata; it is not a binary storage system.
 
 A `DriveGatewayClient` already exists, but it is not yet a safe library storage adapter:
-- its current transfer calls are `upload_start`, `upload_chunk`, `upload_finish`, `download_info`, and `download_chunk`;
-- its client-side file limit is 5 MiB and its default chunk size is 12 KiB;
-- upload and download materialize the complete file in memory;
-- its methods are not expressed through a provider-neutral storage interface;
-- the separate Gateway proposal document describes different action names and a different transfer protocol.
+- its reconciled transfer calls are `upload_start`, `upload_chunk`, `upload_finish`, `download_info`, and `download_chunk`;
+- the source limit is 5 MiB with 12 KiB chunks and a 20,000-character request-body limit;
+- Apps Script still materializes complete files in memory during upload finalization and each download action;
+- the Worker now sends a stable idempotency key and recognizes completed-upload replay receipts;
+- the Worker now supports bounded-memory download to a caller-owned private staging stream, with incremental SHA-256 verification;
+- the client is not yet exposed through the provider-neutral storage interface.
 
 The Gateway connection and transfer workflows are manual-dispatch workflows with real credentials. The transfer workflow performs an actual Drive upload when selected. They must not be run as ordinary CI tests or used to infer production readiness.
 
@@ -131,17 +132,22 @@ The catalogue, registry, and storage provider are separate consistency boundarie
 
 ## 8. Google Drive integration gate
 
-The existing Gateway client and the proposal document are not yet a reconciled protocol. Before implementing a Drive adapter, inspect the exact deployed Apps Script source and verify:
-- the actual `doPost` parser and accepted action names;
-- request and response field names and error shapes;
-- token validation and redaction;
-- approved root and staging folder checks;
-- file authorization rules;
-- actual chunk size, maximum file size, and Apps Script execution limits;
-- upload idempotency, resumability, and abort semantics;
-- whether the worker can verify the final file by an independent read-back.
+The supplied `Code.gs` and `TransferV1.gs` sources are reconciled at source level. The exact action names, request/response fields, 12 KiB chunk size, 5 MiB file limit, 20,000-character request cap, 24-hour active session TTL, seven-day idempotency receipt retention, and OUTBOX parent check are documented in `docs/drive-gateway-reconciled-contract-v1.2.3.md`.
 
-The current repository proposal is not proof of deployed behavior. No production endpoint, credential, folder ID, or real asset is to be tested as part of this stage without explicit authorization.
+The Worker client has been updated to:
+- pass a stable 32-character lowercase hexadecimal idempotency key;
+- accept the terminal `UPLOAD_COMPLETED` replay response returned directly by `upload_start`;
+- stream downloaded chunks to a caller-owned destination while calculating byte count and SHA-256 incrementally;
+- verify each returned chunk index and file identity before accepting its bytes.
+
+Remaining gates before a Drive adapter can be enabled:
+- verify that the currently deployed `/exec` is built from these exact source versions;
+- verify that this endpoint is a TEST endpoint and is isolated from production credentials and Drive roots;
+- verify deployed Script Properties, OAuth scopes, quotas, and runtime behavior;
+- keep the adapter read-only and TEST-only; no upload operation may be exposed through the library storage interface;
+- ensure the adapter performs a metadata-only stat and streams into private staging, without exposing unverified bytes to validators.
+
+Source inspection is not deployment verification. No live endpoint, credential, folder ID, or real asset is to be tested without explicit authorization.
 
 ## 9. Stage 10 implementation sequence
 
@@ -150,8 +156,9 @@ The current repository proposal is not proof of deployed behavior. No production
 3. Implement a verified streaming resolver that checks manifest size and SHA-256 before returning a staged file.
 4. Add negative tests for missing, moved, modified, oversized, symlinked, and inaccessible objects.
 5. Add tests proving TEST/PRODUCTION locator and configuration separation.
-6. Reconcile the deployed Apps Script protocol before implementing any Drive adapter.
-7. Run the normal repository CI and inspect the exact branch/PR state.
+6. Reconcile the supplied Apps Script source pair (completed; source-level contract documented).
+7. Verify the deployed endpoint's exact source version and TEST-only identity before implementing/enabling a Drive adapter.
+8. Run the normal repository CI and inspect the exact branch/PR state.
 
 ## 10. Explicit non-goals
 
