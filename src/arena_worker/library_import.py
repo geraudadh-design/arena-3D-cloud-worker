@@ -332,6 +332,7 @@ class LibraryImporter:
                             raise ImportConflictError("Existing content-addressed object cannot be verified.") from exc
                     os.fsync(shard_fd)
                     os.fsync(hash_root_fd)
+                finally:
                     os.close(shard_fd)
                 finally:
                     os.close(hash_root_fd)
