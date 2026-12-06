@@ -1,6 +1,6 @@
 # ARENA Library Importer Implementation V1
 
-**Status:** Initial TEST-only implementation added; acceptance is pending CI.
+**Status:** Stage 11 accepted on commit `264c8a2`; TEST-only local import, CI green.
 
 ## Code
 
@@ -27,8 +27,8 @@ The import receipt contains only the resource ID, draft status, SHA-256, byte co
 - No validation evidence is fabricated and no lifecycle promotion is invoked.
 - Cross-store failures can leave an immutable orphan blob or a permanently reserved draft ID; automatic deletion or identity reuse is forbidden.
 
-## Initial test coverage
+## Verified test coverage
 
 Tests cover successful draft import, digest and manifest contents, content-addressed reuse, production rejection, symlink and non-regular source rejection, empty and oversized source rejection, extension and metadata validation, invalid nested metadata, duplicate tags, corrupted pre-existing object rejection, manifest collision without overwrite, receipt privacy, and destination-root separation.
 
-CI must pass on the exact implementation head before Stage 11 is considered complete. This implementation does not authorize Stage 12 population or any production operation.
+CI passed on the exact implementation head `264c8a2` for both push and pull-request events. The Worker CI passed Python safety tests, Blender 5.0.1 installation, and the headless synthetic render. The Blender Inspector workflow passed fixture generation, digest-pinned image build, read-only mount preparation, and restricted inspector execution. Stage 11 is complete. This does not authorize production operations.
