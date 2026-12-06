@@ -303,8 +303,9 @@ class LibraryImporter:
                 hexdigest = digest.hexdigest()
                 shard = hexdigest[:2]
                 object_name = f"{hexdigest}.{asset_format}"
-                shard_fd = _ensure_child_directory(artifact_fd, shard)
+                hash_root_fd = _ensure_child_directory(artifact_fd, "sha256")
                 try:
+                    shard_fd = _ensure_child_directory(hash_root_fd, shard)
                     try:
                         os.link(temporary_path.name, object_name, src_dir_fd=artifact_fd, dst_dir_fd=shard_fd, follow_symlinks=False)
                     except FileExistsError:
@@ -330,8 +331,10 @@ class LibraryImporter:
                         except OSError as exc:
                             raise ImportConflictError("Existing content-addressed object cannot be verified.") from exc
                     os.fsync(shard_fd)
-                finally:
+                    os.fsync(hash_root_fd)
                     os.close(shard_fd)
+                finally:
+                    os.close(hash_root_fd)
             finally:
                 os.close(artifact_fd)
 
