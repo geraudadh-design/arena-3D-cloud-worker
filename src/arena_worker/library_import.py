@@ -209,14 +209,15 @@ class LibraryImporter:
         """Copy one source to immutable TEST storage and register a draft entry."""
         if self.environment != "test":
             raise ImportConfigurationError("Production imports are disabled.")
-        if domain not in _DOMAIN_PREFIX:
+        if not isinstance(domain, str) or domain not in _DOMAIN_PREFIX:
             raise LibraryImportError("Unsupported CORE resource domain.")
         if not isinstance(name, str) or not _NAME.fullmatch(name.strip()):
             raise LibraryImportError("Resource name must contain 1 to 160 safe characters.")
         name = name.strip()
         if not isinstance(version, str) or not _SEMVER.fullmatch(version):
             raise LibraryImportError("Version must use semantic version X.Y.Z.")
-        if source_type not in _SOURCE_TYPES or rights_status not in _RIGHTS_STATUSES:
+        if (not isinstance(source_type, str) or source_type not in _SOURCE_TYPES
+                or not isinstance(rights_status, str) or rights_status not in _RIGHTS_STATUSES):
             raise LibraryImportError("Provenance or rights status is not in the CORE allowlist.")
         if description is not None and (not isinstance(description, str) or len(description) > 2000):
             raise LibraryImportError("Description must not exceed 2000 characters.")
@@ -229,9 +230,14 @@ class LibraryImporter:
         if licensing_notes is not None and (not isinstance(licensing_notes, str) or len(licensing_notes) > 1000):
             raise LibraryImportError("Licensing notes metadata is invalid.")
 
-        compatibility = list(compatibility)
-        dependencies = list(dependencies)
-        tags = list(tags)
+        try:
+            if isinstance(compatibility, (str, bytes)) or isinstance(dependencies, (str, bytes)) or isinstance(tags, (str, bytes)):
+                raise TypeError
+            compatibility = list(compatibility)
+            dependencies = list(dependencies)
+            tags = list(tags)
+        except (TypeError, ValueError) as exc:
+            raise LibraryImportError("Compatibility, dependencies, and tags must be iterable collections.") from exc
         if not all(isinstance(item, dict) for item in compatibility + dependencies):
             raise LibraryImportError("Compatibility and dependency entries must be objects.")
         if not all(isinstance(item, str) and _TAG.fullmatch(item) for item in tags):
@@ -241,7 +247,6 @@ class LibraryImporter:
 
         source, before, source_fd = _safe_source(source_path)
         temporary_path: Path | None = None
-        artifact_published = False
         try:
             if before.st_size < 1:
                 raise ImportSourceError("Empty source files are not importable.")
@@ -298,16 +303,18 @@ class LibraryImporter:
                 try:
                     try:
                         os.link(temporary_path.name, object_name, src_dir_fd=artifact_fd, dst_dir_fd=shard_fd, follow_symlinks=False)
-                        artifact_published = True
                     except FileExistsError:
                         # A content-address collision is reusable only after a full read-back.
                         existing_fd = os.open(
                             object_name,
-                            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+                            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0),
                             dir_fd=shard_fd,
                         )
                         try:
                             existing_stat = os.fstat(existing_fd)
+                            if not stat.S_ISREG(existing_stat.st_mode):
+                                os.close(existing_fd)
+                                raise ImportConflictError("Existing content-addressed object is not a regular file.")
                             existing_hash = hashlib.sha256()
                             existing_size = 0
                             with os.fdopen(existing_fd, "rb") as existing_stream:
