@@ -317,17 +317,17 @@ class LibraryImporter:
                                 dir_fd=shard_fd,
                             )
                             try:
-                                existing_stat = os.fstat(existing_fd)
-                                if not stat.S_ISREG(existing_stat.st_mode):
-                                    raise ImportConflictError("Existing content-addressed object is not a regular file.")
-                                existing_hash = hashlib.sha256()
-                                existing_size = 0
                                 with os.fdopen(existing_fd, "rb") as existing_stream:
+                                    existing_stat = os.fstat(existing_stream.fileno())
+                                    if not stat.S_ISREG(existing_stat.st_mode):
+                                        raise ImportConflictError("Existing content-addressed object is not a regular file.")
+                                    existing_hash = hashlib.sha256()
+                                    existing_size = 0
                                     for chunk in iter(lambda: existing_stream.read(self.chunk_size), b""):
                                         existing_size += len(chunk)
                                         existing_hash.update(chunk)
-                                if existing_size != copied or existing_hash.hexdigest() != hexdigest:
-                                    raise ImportConflictError("Existing content-addressed object failed integrity verification.")
+                                    if existing_size != copied or existing_hash.hexdigest() != hexdigest:
+                                        raise ImportConflictError("Existing content-addressed object failed integrity verification.")
                             except OSError as exc:
                                 raise ImportConflictError("Existing content-addressed object cannot be verified.") from exc
                         os.fsync(shard_fd)
