@@ -193,3 +193,17 @@ Both GitHub Actions workflows completed successfully:
 - **ARENA Blender Inspector Container** (run 47634971279): fixture generation, digest-pinned image build, restricted mounts, and inspector execution all passed.
 
 This supersedes the earlier cancelled workflow attempts. It does not establish live Apps Script or Drive behavior.
+
+### Owner clarification received 2026-12-06
+
+The owner has confirmed that there is currently **no separate TEST Apps Script project**: the only Gateway project is the one used for production. Accordingly:
+- the existing deployed Gateway is classified as PRODUCTION for safety purposes;
+- it must not be used by ARENA TEST, including for ping, list, inventory, or download calls;
+- no Drive adapter may be configured against its /exec URL;
+- the local TEST adapter remains the only enabled storage backend for Stage 10 development and CI.
+
+A future TEST Gateway requires a genuinely separate Apps Script project with its own TEST-only Script Properties and a distinct deployment URL, or another independently reviewed boundary that prevents access to production credentials and Drive roots. Creating another deployment version inside the existing project is insufficient.
+
+### Stage 10 disposition
+
+The provider-neutral storage interface, local TEST adapter, verified staging resolver, and gateway client contract work can continue independently. Drive integration is explicitly deferred until the separate TEST boundary exists and is reviewed. Do not weaken this gate to keep implementation moving.
