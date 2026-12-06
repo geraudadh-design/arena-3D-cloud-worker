@@ -249,5 +249,33 @@ class LibraryImporterTests(unittest.TestCase):
         )
 
 
+    def test_interruption_after_manifest_publication_leaves_recoverable_draft(self):
+        from arena_worker import library_import as importer_module
+
+        real_read = importer_module._read_json_object
+        failed = {"once": False}
+
+        def fail_first_manifest_read(path, *, limit, label):
+            if label == "manifest" and not failed["once"]:
+                failed["once"] = True
+                raise OSError("simulated interruption during manifest read-back")
+            return real_read(path, limit=limit, label=label)
+
+        with patch.object(importer_module, "_read_json_object", side_effect=fail_first_manifest_read):
+            with self.assertRaises(LibraryImportError):
+                self.import_sample(name="Published before interruption")
+
+        manifest_path = self.manifests / "MAT-000001.json"
+        self.assertTrue(manifest_path.is_file())
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["status"], "draft")
+        self.assertEqual(self.registry.get("MAT-000001").status, "draft")
+
+        # Catalogue startup is the recovery boundary for an already-published draft.
+        catalogue = LibraryCatalog(self.manifests, SCHEMA, self.registry)
+        entries = catalogue.search(status="draft")
+        self.assertEqual([entry.resource_id for entry in entries], ["MAT-000001"])
+
+
 if __name__ == "__main__":
     unittest.main()
