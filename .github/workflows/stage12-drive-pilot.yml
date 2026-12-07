@@ -1,0 +1,79 @@
+name: Stage 12 — isolated Drive pilot import
+
+on:
+  push:
+    branches:
+      - feat/stage12-drive-intake-runner
+    paths:
+      - ".github/workflows/stage12-drive-pilot.yml"
+      - "scripts/stage12_drive_pilot.py"
+      - "src/arena_worker/**"
+      - "schemas/library-entry-v1.schema.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arena-stage12-drive-pilot
+  cancel-in-progress: false
+
+jobs:
+  import-one-pilot:
+    name: Download, verify, and import one TEST asset
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out isolated work branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install the public Drive downloader
+        run: python -m pip install --disable-pip-version-check "gdown==5.2.0"
+
+      - name: Download the single approved pilot from Google Drive
+        env:
+          PILOT_FILE_ID: "1MFuOIh00ob2vuQQy_HK-kB5TKSm0JFik"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/arena-stage12-intake"
+          gdown --fuzzy "https://drive.google.com/file/d/$PILOT_FILE_ID/view" \
+            --output "$RUNNER_TEMP/arena-stage12-intake/ARENA_001_HOMME_URBAIN.blend"
+          test -s "$RUNNER_TEMP/arena-stage12-intake/ARENA_001_HOMME_URBAIN.blend"
+
+      - name: Verify source and run the existing TEST-only LibraryImporter
+        run: |
+          set -euo pipefail
+          python scripts/stage12_drive_pilot.py \
+            --source "$RUNNER_TEMP/arena-stage12-intake/ARENA_001_HOMME_URBAIN.blend" \
+            --workspace "$RUNNER_TEMP/arena-stage12-test-library"
+
+      - name: Publish metadata-only evidence (never the 3D binary)
+        uses: actions/upload-artifact@v4
+        with:
+          name: arena-stage12-test-import-evidence
+          path: |
+            ${{ runner.temp }}/arena-stage12-test-library/stage12-import-report.json
+            ${{ runner.temp }}/arena-stage12-test-library/manifests/*.json
+            ${{ runner.temp }}/arena-stage12-test-library/registry.sqlite3
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Add a concise run summary
+        if: always()
+        run: |
+          {
+            echo "## ARENA Stage 12 — isolated pilot"
+            echo
+            echo "- Branch: feat/stage12-drive-intake-runner"
+            echo "- Environment: TEST only"
+            echo "- Production access: none"
+            echo "- Drive/Gateway writes: none"
+            echo "- Binary retained as a GitHub artifact: no"
+            echo "- Runner storage: ephemeral"
+          } >> "$GITHUB_STEP_SUMMARY"
