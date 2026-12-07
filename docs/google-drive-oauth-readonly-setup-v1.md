@@ -40,9 +40,9 @@ authorization setup; ARENA cannot infer or elevate it from the refresh token.
 Add these repository secrets manually in GitHub Settings → Secrets and
 variables → Actions:
 
-- `ARENA_GOOGLE_CLIENT_ID`
-- `ARENA_GOOGLE_CLIENT_SECRET`
-- `ARENA_GOOGLE_REFRESH_TOKEN`
+- `ARENA_GOOGLE_OAUTH_CLIENT_ID`
+- `ARENA_GOOGLE_OAUTH_CLIENT_SECRET`
+- `ARENA_GOOGLE_OAUTH_REFRESH_TOKEN`
 
 Never put their values in Git, workflow YAML, issue comments, logs, artifacts,
 or a command-line argument. Rotate/revoke the grant if a secret is exposed.
