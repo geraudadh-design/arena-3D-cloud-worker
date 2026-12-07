@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the ARENA Stage 12 one-file Drive pilot in an ephemeral TEST workspace."""
+"""Run the ARENA Stage 12 one-file Drive pilot in an ephemeral TEST workspace.\n\nThe runner deliberately exports metadata evidence only; the asset bytes are\ndiscarded with the hosted runner and are never published as a repository artifact.\n"""
 from __future__ import annotations
 
 import argparse
