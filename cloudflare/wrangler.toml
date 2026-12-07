@@ -1,0 +1,15 @@
+name = "arena-staging-control"
+main = "src/index.js"
+compatibility_date = "2026-12-07"
+workers_dev = true
+
+# TEST-only binding. Create the bucket manually in the Cloudflare dashboard
+# before deploying. Never point this binding at a production bucket.
+[[r2_buckets]]
+binding = "ARENA_STAGING"
+bucket_name = "arena-staging-test"
+preview_bucket_name = "arena-staging-preview"
+
+[vars]
+ARENA_ENVIRONMENT = "test"
+STAGING_MAX_OBJECT_BYTES = "52428800"
