@@ -93,6 +93,7 @@ class GoogleOAuthRefreshTokenProvider:
             not isinstance(token, str)
             or not token
             or any(ch.isspace() for ch in token)
+            or not isinstance(token_type, str)
             or token_type.lower() != "bearer"
             or expires_in < 120
             or expires_in > 86400
