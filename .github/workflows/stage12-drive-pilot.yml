@@ -24,10 +24,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Check out isolated work branch
-        uses: actions/checkout@v4
-        with:
-          ref: feat/stage12-drive-intake-runner
+      - name: Download the isolated work-branch source archive
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/arena-stage12-source"
+          curl --fail --location --retry 3 \
+            "https://github.com/geraudadh-design/arena-3D-cloud-worker/archive/refs/heads/feat/stage12-drive-intake-runner.tar.gz" \
+            --output "$RUNNER_TEMP/arena-stage12-source.tar.gz"
+          tar -xzf "$RUNNER_TEMP/arena-stage12-source.tar.gz" \
+            --strip-components=1 -C "$RUNNER_TEMP/arena-stage12-source"
+          echo "ARENA_SOURCE_DIR=$RUNNER_TEMP/arena-stage12-source" >> "$GITHUB_ENV"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -51,6 +57,7 @@ jobs:
       - name: Verify source and run the existing TEST-only LibraryImporter
         run: |
           set -euo pipefail
+          cd "$ARENA_SOURCE_DIR"
           python scripts/stage12_drive_pilot.py \
             --source "$RUNNER_TEMP/arena-stage12-intake/ARENA_001_HOMME_URBAIN.blend" \
             --workspace "$RUNNER_TEMP/arena-stage12-test-library"
