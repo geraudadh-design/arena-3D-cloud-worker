@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Check out isolated work branch
         uses: actions/checkout@v4
+        with:
+          ref: feat/stage12-drive-intake-runner
 
       - name: Set up Python
         uses: actions/setup-python@v5
