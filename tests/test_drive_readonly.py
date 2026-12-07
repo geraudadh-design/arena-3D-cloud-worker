@@ -154,5 +154,37 @@ class GoogleDriveReadOnlyTests(unittest.TestCase):
             client.get_metadata("test-file")
 
 
+    def test_uses_token_provider_for_each_drive_request(self):
+        class Provider:
+            def __init__(self):
+                self.calls = 0
+
+            def get_access_token(self):
+                self.calls += 1
+                return f"token-{self.calls}"
+
+        payload = b"hello"
+        opener = QueueOpener([
+            FakeResponse(metadata(len(payload))),
+            FakeResponse(payload),
+        ])
+        provider = Provider()
+        client = GoogleDriveReadOnly(
+            environment="test", token_provider=provider, opener=opener
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            client.download_to_path("test-file", Path(folder) / "asset.bin")
+        self.assertEqual(provider.calls, 2)
+        self.assertEqual(opener.requests[0].get_header("Authorization"), "Bearer token-1")
+        self.assertEqual(opener.requests[1].get_header("Authorization"), "Bearer token-2")
+
+    def test_rejects_static_token_and_provider_together(self):
+        with self.assertRaises(DriveConfigurationError):
+            GoogleDriveReadOnly(
+                environment="test", access_token="static",
+                token_provider=object()
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
