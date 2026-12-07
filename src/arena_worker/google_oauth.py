@@ -38,9 +38,9 @@ class GoogleOAuthRefreshTokenProvider:
         opener=None,
         clock=None,
     ) -> None:
-        self._client_id = client_id or os.environ.get("ARENA_GOOGLE_CLIENT_ID")
-        self._client_secret = client_secret or os.environ.get("ARENA_GOOGLE_CLIENT_SECRET")
-        self._refresh_token = refresh_token or os.environ.get("ARENA_GOOGLE_REFRESH_TOKEN")
+        self._client_id = client_id or os.environ.get("ARENA_GOOGLE_OAUTH_CLIENT_ID")
+        self._client_secret = client_secret or os.environ.get("ARENA_GOOGLE_OAUTH_CLIENT_SECRET")
+        self._refresh_token = refresh_token or os.environ.get("ARENA_GOOGLE_OAUTH_REFRESH_TOKEN")
         if not all(isinstance(value, str) and value.strip() for value in (
             self._client_id, self._client_secret, self._refresh_token
         )):
