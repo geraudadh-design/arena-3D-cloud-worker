@@ -1,0 +1,12 @@
+{
+  "name": "arena-cloudflare-staging",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check src/index.js"
+  },
+  "devDependencies": {
+    "wrangler": "4.52.0"
+  }
+}
