@@ -73,27 +73,39 @@ class GoogleDriveReadOnly:
         *,
         environment: str,
         access_token: str | None = None,
+        token_provider=None,
         max_size_bytes: int = 2 * 1024 * 1024 * 1024,
         opener: Callable | None = None,
     ) -> None:
         if environment != "test":
             raise DriveConfigurationError("GoogleDriveReadOnly is enabled only for explicit TEST jobs.")
+        if token_provider is not None and access_token is not None:
+            raise DriveConfigurationError("Choose either a token provider or a static access token, not both.")
         token = access_token if access_token is not None else os.environ.get(
             "ARENA_GOOGLE_DRIVE_ACCESS_TOKEN"
         )
-        if not isinstance(token, str) or not token.strip() or any(ch.isspace() for ch in token.strip()):
-            raise DriveConfigurationError("A Google OAuth access token is required.")
+        if token_provider is None and (
+            not isinstance(token, str) or not token.strip()
+            or any(ch.isspace() for ch in token.strip())
+        ):
+            raise DriveConfigurationError("A Google OAuth access token or refresh-token provider is required.")
+        if token_provider is not None and not callable(getattr(token_provider, "get_access_token", None)):
+            raise DriveConfigurationError("token_provider must expose get_access_token().")
+        self._token_provider = token_provider
         if not isinstance(max_size_bytes, int) or isinstance(max_size_bytes, bool) or max_size_bytes < 1:
             raise DriveConfigurationError("max_size_bytes must be a positive integer.")
-        self._token = token.strip()
+        self._token = token.strip() if isinstance(token, str) else None
         self.max_size_bytes = max_size_bytes
         self._opener = opener or urllib.request.build_opener(_SafeRedirectHandler()).open
 
     def _request(self, url: str):
+        token = self._token_provider.get_access_token() if self._token_provider else self._token
+        if not isinstance(token, str) or not token or any(ch.isspace() for ch in token):
+            raise DriveConfigurationError("OAuth provider returned an invalid access token.")
         request = urllib.request.Request(
             url,
             headers={
-                "Authorization": f"Bearer {self._token}",
+                "Authorization": f"Bearer {token}",
                 "Accept": "application/json, application/octet-stream",
                 "User-Agent": "ARENA-Drive-ReadOnly/1.0",
             },
